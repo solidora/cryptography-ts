@@ -16,54 +16,80 @@ import type {
 } from "./types.ts";
 import { subtle } from "./webcrypto.ts";
 
+/** What a Sequence does once its values are used up: `"throw"` a `RangeError` (the default),
+ * `"cycle"` back to its first value, or `"repeatLast"` value forever. */
+export type SequenceEnd = "throw" | "cycle" | "repeatLast";
+
+/** Options of a `with<Role>Sequence()` declaration. */
+export interface ISequenceOptions {
+  /** What happens once every value was used; `"throw"` by default, so nothing is reused by accident. */
+  readonly whenExhausted?: SequenceEnd;
+}
+
 /**
- * Builds a deterministic cryptography provider, for tests. Each value that replaces randomness
- * is declared either as Fixed, the same value on every call, or as a Sequence, each value once
- * in order, one more call throwing a `RangeError` so nothing is reused by accident. Declaring a
- * value again replaces its previous declaration. Hashing, authentication codes, decryption,
- * verification, import and export always run the real algorithm.
+ * Starts a deterministic cryptography provider, for tests: pick how its values are produced.
  */
 export interface IDeterministicCryptographyProviderBuilder {
+  /** You declare every bytes, nonce and key value the provider returns. */
+  asArranged(): IArrangedCryptographyProviderBuilder;
+}
+
+/**
+ * Builds a deterministic cryptography provider whose values you declare. Each value that
+ * replaces randomness is declared either as Fixed, the same value on every call, or as a
+ * Sequence, each value once in order, then what its `whenExhausted` option says (by default one more
+ * call throws a `RangeError`, so nothing is reused by accident). Declaring a value again
+ * replaces its previous declaration. Hashing, authentication codes, decryption, verification,
+ * import and export always run the real algorithm.
+ */
+export interface IArrangedCryptographyProviderBuilder {
   /** Every `bytes.generate()` returns these bytes; the call's length must match. */
-  withFixedBytes(bytes: Uint8Array): IDeterministicCryptographyProviderBuilder;
+  withFixedBytes(bytes: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `bytes.generate()` returns the next bytes; the call's length must match. */
-  withBytesSequence(sequence: readonly Uint8Array[]): IDeterministicCryptographyProviderBuilder;
+  withBytesSequence(
+    sequence: readonly Uint8Array[],
+    options?: ISequenceOptions,
+  ): IArrangedCryptographyProviderBuilder;
   /** Every `encryption.encrypt()` uses this nonce. */
-  withFixedNonce(nonce: Uint8Array): IDeterministicCryptographyProviderBuilder;
+  withFixedNonce(nonce: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `encryption.encrypt()` uses the next nonce. */
-  withNonceSequence(sequence: readonly Uint8Array[]): IDeterministicCryptographyProviderBuilder;
+  withNonceSequence(
+    sequence: readonly Uint8Array[],
+    options?: ISequenceOptions,
+  ): IArrangedCryptographyProviderBuilder;
   /** Every `encryption.generateKey()` returns a key with this raw material. */
-  withFixedEncryptionKey(key: Uint8Array): IDeterministicCryptographyProviderBuilder;
+  withFixedEncryptionKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `encryption.generateKey()` returns a key with the next raw material. */
   withEncryptionKeySequence(
     sequence: readonly Uint8Array[],
-  ): IDeterministicCryptographyProviderBuilder;
+    options?: ISequenceOptions,
+  ): IArrangedCryptographyProviderBuilder;
   /** Every `messageAuthentication.generateKey()` returns a key with this raw material. */
-  withFixedAuthenticationKey(key: Uint8Array): IDeterministicCryptographyProviderBuilder;
+  withFixedAuthenticationKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `messageAuthentication.generateKey()` returns a key with the next raw material. */
   withAuthenticationKeySequence(
     sequence: readonly Uint8Array[],
-  ): IDeterministicCryptographyProviderBuilder;
+    options?: ISequenceOptions,
+  ): IArrangedCryptographyProviderBuilder;
   /** Every `signing.generateKeyPair()` returns this key pair, e.g. from `testSigningKeyPairs`. */
-  withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): IDeterministicCryptographyProviderBuilder;
+  withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): IArrangedCryptographyProviderBuilder;
   /** Each `signing.generateKeyPair()` returns the next key pair. */
   withSigningKeyPairSequence(
     sequence: readonly ITestSigningKeyPair[],
-  ): IDeterministicCryptographyProviderBuilder;
+    options?: ISequenceOptions,
+  ): IArrangedCryptographyProviderBuilder;
   /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
-  withHashAlgorithm(algorithm: IHashAlgorithm): IDeterministicCryptographyProviderBuilder;
+  withHashAlgorithm(algorithm: IHashAlgorithm): IArrangedCryptographyProviderBuilder;
   /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
-  withEncryptionAlgorithm(
-    algorithm: IEncryptionAlgorithm,
-  ): IDeterministicCryptographyProviderBuilder;
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): IArrangedCryptographyProviderBuilder;
   /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
-  withSigningAlgorithm(algorithm: ISigningAlgorithm): IDeterministicCryptographyProviderBuilder;
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): IArrangedCryptographyProviderBuilder;
   /** Sets fallbacks, tried in order when the configured algorithm is unsupported. */
-  withBestEffort(bestEffort: IBestEffort): IDeterministicCryptographyProviderBuilder;
+  withBestEffort(bestEffort: IBestEffort): IArrangedCryptographyProviderBuilder;
   /** Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere. */
   withUnsupportedAlgorithms(
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
-  ): IDeterministicCryptographyProviderBuilder;
+  ): IArrangedCryptographyProviderBuilder;
   /**
    * Builds the provider.
    * @throws {TypeError} If the runtime has no `crypto.subtle` and `crypto.getRandomValues`.
@@ -71,36 +97,57 @@ export interface IDeterministicCryptographyProviderBuilder {
   create(): ICryptographyProvider;
 }
 
-/** `1st`, `2nd`, `3rd`, `4th`, … `11th`, `21st`. */
-export const ordinal = (n: number): string => {
-  const tens = n % 100;
-  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-  return `${n}${suffix}`;
-};
+const sequenceEnds: readonly unknown[] = ["throw", "cycle", "repeatLast"] satisfies SequenceEnd[];
 
-/** A declared value: Fixed (always the same) or a Sequence (each once). */
+function assertSequenceEnd(options: unknown, what: string): SequenceEnd {
+  if (options === undefined) return "throw";
+  if (typeof options !== "object" || options === null) {
+    throw new TypeError(`${what} sequence options must be an object`);
+  }
+  const { whenExhausted = "throw" } = options as ISequenceOptions;
+  if (!sequenceEnds.includes(whenExhausted)) {
+    throw new TypeError(
+      `${what} sequence option whenExhausted must be "throw", "cycle" or "repeatLast"`,
+    );
+  }
+  return whenExhausted;
+}
+
+/** A declared Sequence; Fixed is a one-value Sequence that repeats its last value. */
 class Declared<T> {
   readonly #name: string;
-  readonly #fixed: boolean;
   readonly #values: readonly T[];
+  readonly #end: SequenceEnd;
   #index = 0;
 
-  constructor(name: string, fixed: boolean, values: readonly T[]) {
+  constructor(name: string, values: readonly T[], end: SequenceEnd) {
+    if (values.length === 0 && end !== "throw") {
+      throw new RangeError(
+        `An empty ${name} sequence cannot ${end === "cycle" ? "cycle" : "repeat its last value"}`,
+      );
+    }
     this.#name = name;
-    this.#fixed = fixed;
     this.#values = values;
+    this.#end = end;
   }
 
   take(): T {
-    if (this.#fixed) return this.#values[0];
-    if (this.#index >= this.#values.length) {
+    const count = this.#values.length;
+    if (this.#index >= count && this.#end === "throw") {
       throw new RangeError(
-        `${ordinal(this.#index + 1)} ${this.#name} requested, ${this.#values.length} declared`,
+        `The ${this.#name} sequence has no value left after ${count} calls; ` +
+          'pass { whenExhausted: "cycle" } or { whenExhausted: "repeatLast" } to keep going',
       );
     }
-    return this.#values[this.#index++];
+    const index = this.#index++;
+    if (index < count) return this.#values[index];
+    return this.#end === "cycle" ? this.#values[index % count] : this.#values[count - 1];
   }
 }
+
+/** A role's declared value type. */
+type ValueOf<K extends keyof Declarations> =
+  NonNullable<Declarations[K]> extends Declared<infer T> ? T : never;
 
 /** What the deterministic builder declared, by role. */
 interface Declarations {
@@ -251,9 +298,9 @@ function deterministicSources(
   };
 }
 
-class DeterministicCryptographyProviderBuilder
+class ArrangedCryptographyProviderBuilder
   extends AlgorithmsBuilder
-  implements IDeterministicCryptographyProviderBuilder
+  implements IArrangedCryptographyProviderBuilder
 {
   #declarations: Declarations = {};
   #unsupported = new Set<unknown>();
@@ -261,71 +308,94 @@ class DeterministicCryptographyProviderBuilder
   #declare<K extends keyof Declarations>(
     role: K,
     name: string,
-    fixed: boolean,
-    values: NonNullable<Declarations[K]> extends Declared<infer T> ? T[] : never,
+    values: ValueOf<K>[],
+    end: SequenceEnd,
   ): this {
-    this.#declarations[role] = new Declared(name, fixed, values) as Declarations[K];
+    this.#declarations[role] = new Declared(name, values, end) as Declarations[K];
     return this;
   }
 
-  withFixedBytes(bytes: Uint8Array): this {
-    return this.#declare("bytes", "bytes", true, [assertCopy(bytes, "bytes")]);
+  #declareSequence<K extends keyof Declarations>(
+    role: K,
+    name: string,
+    sequence: unknown,
+    options: unknown,
+    check: (
+      value: unknown,
+      what: string,
+    ) => NonNullable<Declarations[K]> extends Declared<infer T> ? T : never,
+  ): this {
+    const values = assertSequence(sequence, name, check);
+    return this.#declare(role, name, values, assertSequenceEnd(options, name));
   }
 
-  withBytesSequence(sequence: readonly Uint8Array[]): this {
-    return this.#declare("bytes", "bytes", false, assertSequence(sequence, "bytes", assertCopy));
+  withFixedBytes(bytes: Uint8Array): this {
+    return this.#declare("bytes", "bytes", [assertCopy(bytes, "bytes")], "repeatLast");
+  }
+
+  withBytesSequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("bytes", "bytes", sequence, options, assertCopy);
   }
 
   withFixedNonce(nonce: Uint8Array): this {
-    return this.#declare("nonce", "nonce", true, [assertCopy(nonce, "nonce")]);
+    return this.#declare("nonce", "nonce", [assertCopy(nonce, "nonce")], "repeatLast");
   }
 
-  withNonceSequence(sequence: readonly Uint8Array[]): this {
-    return this.#declare("nonce", "nonce", false, assertSequence(sequence, "nonce", assertCopy));
+  withNonceSequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("nonce", "nonce", sequence, options, assertCopy);
   }
 
   withFixedEncryptionKey(key: Uint8Array): this {
-    return this.#declare("encryptionKey", "encryption key", true, [
-      assertCopy(key, "encryption key"),
-    ]);
-  }
-
-  withEncryptionKeySequence(sequence: readonly Uint8Array[]): this {
     return this.#declare(
       "encryptionKey",
       "encryption key",
-      false,
-      assertSequence(sequence, "encryption key", assertCopy),
+      [assertCopy(key, "encryption key")],
+      "repeatLast",
     );
   }
 
-  withFixedAuthenticationKey(key: Uint8Array): this {
-    return this.#declare("authenticationKey", "authentication key", true, [
-      assertCopy(key, "authentication key"),
-    ]);
+  withEncryptionKeySequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("encryptionKey", "encryption key", sequence, options, assertCopy);
   }
 
-  withAuthenticationKeySequence(sequence: readonly Uint8Array[]): this {
+  withFixedAuthenticationKey(key: Uint8Array): this {
     return this.#declare(
       "authenticationKey",
       "authentication key",
-      false,
-      assertSequence(sequence, "authentication key", assertCopy),
+      [assertCopy(key, "authentication key")],
+      "repeatLast",
+    );
+  }
+
+  withAuthenticationKeySequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence(
+      "authenticationKey",
+      "authentication key",
+      sequence,
+      options,
+      assertCopy,
     );
   }
 
   withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): this {
-    return this.#declare("signingKeyPair", "signing key pair", true, [
-      assertKeyPair(keyPair, "signing key pair"),
-    ]);
-  }
-
-  withSigningKeyPairSequence(sequence: readonly ITestSigningKeyPair[]): this {
     return this.#declare(
       "signingKeyPair",
       "signing key pair",
-      false,
-      assertSequence(sequence, "signing key pair", assertKeyPair),
+      [assertKeyPair(keyPair, "signing key pair")],
+      "repeatLast",
+    );
+  }
+
+  withSigningKeyPairSequence(
+    sequence: readonly ITestSigningKeyPair[],
+    options?: ISequenceOptions,
+  ): this {
+    return this.#declareSequence(
+      "signingKeyPair",
+      "signing key pair",
+      sequence,
+      options,
+      assertKeyPair,
     );
   }
 
@@ -348,10 +418,10 @@ class DeterministicCryptographyProviderBuilder
 }
 
 /**
- * Starts building a deterministic cryptography provider, for tests: declare the bytes, nonces
- * and keys it returns; everything else runs the real algorithms. ECDSA P-256 signatures follow
+ * Starts building a deterministic cryptography provider, for tests: after `asArranged()`,
+ * declare the bytes, nonces and keys it returns; everything else runs the real algorithms. ECDSA P-256 signatures follow
  * RFC 6979, so they are reproducible too.
  */
 export function createDeterministicCryptographyProvider(): IDeterministicCryptographyProviderBuilder {
-  return new DeterministicCryptographyProviderBuilder();
+  return { asArranged: () => new ArrangedCryptographyProviderBuilder() };
 }

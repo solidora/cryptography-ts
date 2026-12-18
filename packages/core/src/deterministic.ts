@@ -15,7 +15,12 @@ export {
 } from "./algorithms.ts";
 export { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
 export { createDeterministicCryptographyProvider as createCryptographyProvider } from "./deterministic-builder.ts";
-export type { IDeterministicCryptographyProviderBuilder } from "./deterministic-builder.ts";
+export type {
+  IArrangedCryptographyProviderBuilder,
+  IDeterministicCryptographyProviderBuilder,
+  ISequenceOptions,
+  SequenceEnd,
+} from "./deterministic-builder.ts";
 export { testSigningKeyPairs } from "./test-key-pairs.ts";
 export type { ITestSigningKeyPair, ITestSigningKeyPairs } from "./test-key-pairs.ts";
 export type * from "./types.ts";
