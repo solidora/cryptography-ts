@@ -312,7 +312,8 @@ describe("signing", () => {
 
   test("refuses bad declarations", () => {
     const builder = createCryptographyProvider();
-    expect(() => builder.withFixedSigningKeyPair(null as never)).toThrow(
+    expect(() => builder.withFixedSigningKeyPair(null as never)).toThrow(TypeError);
+    expect(() => builder.withFixedSigningKeyPair("pair" as never)).toThrow(
       new TypeError(
         "signing key pair must be { privateKey, publicKey }, e.g. from testSigningKeyPairs",
       ),

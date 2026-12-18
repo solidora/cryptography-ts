@@ -441,10 +441,27 @@ describe("Ed25519 JWKs", () => {
     );
   });
 
-  test("the algorithm refuses a JWK that is not an object", async () => {
+  test.each([null, "{}"])("the algorithm refuses a JWK that is %j", async (data) => {
     await expect(
-      ed25519SigningAlgorithm.importPublicKey({ format: "jwk", data: null as never }),
+      ed25519SigningAlgorithm.importPublicKey({ format: "jwk", data: data as never }),
     ).rejects.toThrow(new TypeError("Could not import the public key: A JWK must be an object"));
+  });
+});
+
+describe("key checks", () => {
+  const { signing } = createCryptographyProvider().create();
+  const message = "privateKey must be a private key allowed to sign";
+
+  test.each([
+    ["undefined", undefined],
+    ["a string", "private"],
+    ["a public key", { type: "public", usages: ["sign"] }],
+    ["usages that are not an array", { type: "private", usages: "sign" }],
+    ["a key not allowed to sign", { type: "private", usages: ["verify"] }],
+  ])("refuses %s", async (_, privateKey) => {
+    await expect(signing.sign({ privateKey: privateKey as never, data: "x" })).rejects.toThrow(
+      new TypeError(message),
+    );
   });
 });
 
@@ -510,8 +527,15 @@ describe("algorithm resolution", () => {
     expect(provider.signing.algorithm).toBe(ed25519SigningAlgorithm);
   });
 
+  test.each([null, "ecdsa"])("withBestEffort refuses %s", (value) => {
+    expect(() => createCryptographyProvider().withBestEffort(value as never)).toThrow(
+      new TypeError(
+        "withBestEffort takes an object, e.g. { signing: [ecdsaP256SigningAlgorithm] }",
+      ),
+    );
+  });
+
   test("withBestEffort refuses bad arguments", () => {
-    expect(() => createCryptographyProvider().withBestEffort(null as never)).toThrow(TypeError);
     expect(() =>
       createCryptographyProvider().withBestEffort({ signing: ecdsaP256SigningAlgorithm as never }),
     ).toThrow(new TypeError("bestEffort.signing must be an array of signing algorithms"));
