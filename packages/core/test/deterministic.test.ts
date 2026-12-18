@@ -1,0 +1,359 @@
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  UnsupportedAlgorithmError,
+  aesGcm256EncryptionAlgorithm,
+  createCryptographyProvider,
+  ecdsaP256SigningAlgorithm,
+  ed25519SigningAlgorithm,
+  sha256HashAlgorithm,
+  sha512HashAlgorithm,
+  testSigningKeyPairs,
+} from "../src/deterministic.ts";
+import { createCryptographyProvider as createSystem } from "../src/index.ts";
+import { hex } from "./helpers.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const bytes = (length: number, fill: number) => new Uint8Array(length).fill(fill);
+
+describe("createCryptographyProvider (deterministic)", () => {
+  test("defaults to the system algorithms", () => {
+    const provider = createCryptographyProvider().create();
+    expect(provider.hashing.algorithm).toBe(sha256HashAlgorithm);
+    expect(provider.encryption.algorithm).toBe(aesGcm256EncryptionAlgorithm);
+    expect(provider.signing.algorithm).toBe(ed25519SigningAlgorithm);
+  });
+
+  test("takes other algorithms", () => {
+    const provider = createCryptographyProvider()
+      .withHashAlgorithm(sha512HashAlgorithm)
+      .withEncryptionAlgorithm(aesGcm256EncryptionAlgorithm)
+      .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
+      .create();
+    expect(provider.hashing.algorithm).toBe(sha512HashAlgorithm);
+    expect(provider.signing.algorithm).toBe(ecdsaP256SigningAlgorithm);
+  });
+
+  test("throws a TypeError on a runtime without WebCrypto", () => {
+    vi.stubGlobal("crypto", undefined);
+    expect(() => createCryptographyProvider().create()).toThrow(TypeError);
+  });
+
+  test("names the builder methods when a value is not declared", async () => {
+    const provider = createCryptographyProvider().create();
+    expect(() => provider.bytes.generate({ length: 1 })).toThrow(
+      new TypeError(
+        "bytes.generate() needs a declared value: call withFixedBytes() or withBytesSequence() on the builder",
+      ),
+    );
+    await expect(provider.encryption.generateKey()).rejects.toThrow(
+      /withFixedEncryptionKey\(\) or withEncryptionKeySequence\(\)/,
+    );
+    await expect(provider.messageAuthentication.generateKey()).rejects.toThrow(
+      /withFixedAuthenticationKey\(\) or withAuthenticationKeySequence\(\)/,
+    );
+    await expect(provider.signing.generateKeyPair()).rejects.toThrow(
+      /withFixedSigningKeyPair\(\) or withSigningKeyPairSequence\(\)/,
+    );
+    const key = await provider.encryption.importKey({ format: "raw", data: bytes(32, 1) });
+    await expect(provider.encryption.encrypt({ key, data: "x" })).rejects.toThrow(
+      /withFixedNonce\(\) or withNonceSequence\(\)/,
+    );
+  });
+});
+
+describe("bytes", () => {
+  test("Fixed: the same bytes every time, as copies", () => {
+    const declared = Uint8Array.of(1, 2, 3);
+    const provider = createCryptographyProvider().withFixedBytes(declared).create();
+    declared[0] = 9;
+    const first = provider.bytes.generate({ length: 3 });
+    first[1] = 9;
+    expect(first).toEqual(Uint8Array.of(1, 9, 3));
+    expect(provider.bytes.generate({ length: 3 })).toEqual(Uint8Array.of(1, 2, 3));
+  });
+
+  test("Sequence: each value once, then a RangeError", () => {
+    const provider = createCryptographyProvider()
+      .withBytesSequence([Uint8Array.of(1), Uint8Array.of(2)])
+      .create();
+    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(1));
+    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(2));
+    expect(() => provider.bytes.generate({ length: 1 })).toThrow(
+      new RangeError("3rd bytes requested, 2 declared"),
+    );
+  });
+
+  test("the requested length must match the declared bytes", () => {
+    const provider = createCryptographyProvider().withFixedBytes(Uint8Array.of(1, 2)).create();
+    expect(() => provider.bytes.generate({ length: 3 })).toThrow(
+      new RangeError("bytes.generate() asked for 3 bytes, the declared bytes hold 2"),
+    );
+  });
+
+  test("a later declaration replaces the earlier one", () => {
+    const provider = createCryptographyProvider()
+      .withBytesSequence([Uint8Array.of(1)])
+      .withFixedBytes(Uint8Array.of(7))
+      .create();
+    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(7));
+    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(7));
+  });
+
+  test("refuses bad declarations", () => {
+    const builder = createCryptographyProvider();
+    expect(() => builder.withFixedBytes("abc" as never)).toThrow(
+      new TypeError("bytes must be a Uint8Array"),
+    );
+    expect(() => builder.withBytesSequence(Uint8Array.of(1) as never)).toThrow(
+      new TypeError("bytes sequence must be an array"),
+    );
+    expect(() => builder.withBytesSequence([Uint8Array.of(1), 2 as never])).toThrow(
+      new TypeError("bytes [1] must be a Uint8Array"),
+    );
+  });
+});
+
+describe("encryption", () => {
+  const key = bytes(32, 0x11);
+  const nonce = bytes(12, 0x22);
+
+  test("Fixed key and nonce give the same encrypted data every time", async () => {
+    const provider = createCryptographyProvider()
+      .withFixedEncryptionKey(key)
+      .withFixedNonce(nonce)
+      .create();
+    const generated = await provider.encryption.generateKey();
+    const first = await provider.encryption.encrypt({ key: generated, data: "secret" });
+    const second = await provider.encryption.encrypt({
+      key: await provider.encryption.generateKey(),
+      data: "secret",
+    });
+    expect(first).toEqual(second);
+    expect(first.nonce).toEqual(nonce);
+    expect(await provider.encryption.decrypt({ key: generated, encrypted: first })).toEqual(
+      new TextEncoder().encode("secret"),
+    );
+  });
+
+  test("matches a system provider given the same key and nonce", async () => {
+    const provider = createCryptographyProvider()
+      .withFixedEncryptionKey(key)
+      .withFixedNonce(nonce)
+      .create();
+    const encrypted = await provider.encryption.encrypt({
+      key: await provider.encryption.generateKey(),
+      data: "x",
+    });
+    const system = createSystem().create();
+    const systemKey = await system.encryption.importKey({ format: "raw", data: key });
+    expect(await system.encryption.decrypt({ key: systemKey, encrypted })).toEqual(
+      Uint8Array.of(0x78),
+    );
+  });
+
+  test("Sequences: keys and nonces each once", async () => {
+    const provider = createCryptographyProvider()
+      .withEncryptionKeySequence([key, bytes(32, 0x33)])
+      .withNonceSequence([nonce])
+      .create();
+    const first = await provider.encryption.generateKey({ exportable: true });
+    const second = await provider.encryption.generateKey({ exportable: true });
+    expect(await provider.encryption.exportKey({ key: first, format: "raw" })).toEqual(key);
+    expect(await provider.encryption.exportKey({ key: second, format: "raw" })).toEqual(
+      bytes(32, 0x33),
+    );
+    await expect(provider.encryption.generateKey()).rejects.toThrow(
+      new RangeError("3rd encryption key requested, 2 declared"),
+    );
+    await provider.encryption.encrypt({ key: first, data: "x" });
+    await expect(provider.encryption.encrypt({ key: first, data: "x" })).rejects.toThrow(
+      new RangeError("2nd nonce requested, 1 declared"),
+    );
+  });
+
+  test("generated keys are not exportable by default", async () => {
+    const provider = createCryptographyProvider().withFixedEncryptionKey(key).create();
+    expect((await provider.encryption.generateKey()).extractable).toBe(false);
+  });
+
+  test("the nonce length must match the algorithm", async () => {
+    const provider = createCryptographyProvider().withFixedNonce(bytes(16, 1)).create();
+    const generated = await provider.encryption.importKey({ format: "raw", data: key });
+    await expect(provider.encryption.encrypt({ key: generated, data: "x" })).rejects.toThrow(
+      new RangeError("AES-256-GCM nonces are 12 bytes, the declared nonce holds 16"),
+    );
+  });
+
+  test("refuses bad declarations", () => {
+    const builder = createCryptographyProvider();
+    expect(() => builder.withFixedNonce([] as never)).toThrow(
+      new TypeError("nonce must be a Uint8Array"),
+    );
+    expect(() => builder.withNonceSequence([null as never])).toThrow(
+      new TypeError("nonce [0] must be a Uint8Array"),
+    );
+    expect(() => builder.withFixedEncryptionKey("k" as never)).toThrow(TypeError);
+    expect(() => builder.withEncryptionKeySequence("k" as never)).toThrow(TypeError);
+  });
+});
+
+describe("messageAuthentication", () => {
+  test("Fixed and Sequence keys", async () => {
+    const key = bytes(64, 0x44);
+    const fixed = createCryptographyProvider().withFixedAuthenticationKey(key).create();
+    const generated = await fixed.messageAuthentication.generateKey({ exportable: true });
+    expect(await fixed.messageAuthentication.exportKey({ key: generated, format: "raw" })).toEqual(
+      key,
+    );
+    const code = await fixed.messageAuthentication.create({ key: generated, data: "x" });
+    const again = await fixed.messageAuthentication.generateKey();
+    expect(await fixed.messageAuthentication.create({ key: again, data: "x" })).toEqual(code);
+
+    const sequence = createCryptographyProvider().withAuthenticationKeySequence([key]).create();
+    await sequence.messageAuthentication.generateKey();
+    await expect(sequence.messageAuthentication.generateKey()).rejects.toThrow(
+      new RangeError("2nd authentication key requested, 1 declared"),
+    );
+  });
+
+  test("refuses bad declarations", () => {
+    expect(() => createCryptographyProvider().withFixedAuthenticationKey(1 as never)).toThrow(
+      TypeError,
+    );
+    expect(() => createCryptographyProvider().withAuthenticationKeySequence([1 as never])).toThrow(
+      new TypeError("authentication key [0] must be a Uint8Array"),
+    );
+  });
+});
+
+describe("signing", () => {
+  test("Ed25519: a Fixed key pair gives the same signature every time", async () => {
+    const [pair] = testSigningKeyPairs.ed25519;
+    const provider = createCryptographyProvider().withFixedSigningKeyPair(pair!).create();
+    const { privateKey, publicKey } = await provider.signing.generateKeyPair();
+    expect(await provider.signing.exportPublicKey({ key: publicKey, format: "raw" })).toEqual(
+      pair!.publicKey,
+    );
+    const signature = await provider.signing.sign({ privateKey, data: "x" });
+    expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
+    expect(await provider.signing.verify({ publicKey, data: "x", signature })).toBe(true);
+    expect(privateKey.extractable).toBe(false);
+  });
+
+  test("ECDSA: signatures follow RFC 6979, whatever the key's origin", async () => {
+    const [pair] = testSigningKeyPairs.ecdsaP256;
+    const provider = createCryptographyProvider()
+      .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
+      .withFixedSigningKeyPair(pair!)
+      .create();
+    const { privateKey, publicKey } = await provider.signing.generateKeyPair({ exportable: true });
+    const signature = await provider.signing.sign({ privateKey, data: "x" });
+    expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
+    expect(await provider.signing.verify({ publicKey, data: "x", signature })).toBe(true);
+
+    // Imported, as PKCS#8 or JWK, exportable or not.
+    const jwk = await provider.signing.exportPrivateKey({ key: privateKey, format: "jwk" });
+    for (const imported of [
+      await provider.signing.importPrivateKey({ format: "pkcs8", data: pair!.privateKey }),
+      await provider.signing.importPrivateKey({ format: "jwk", data: jwk }),
+      await provider.signing.importPrivateKey({ format: "jwk", data: jwk, exportable: true }),
+    ]) {
+      expect(hex(await provider.signing.sign({ privateKey: imported, data: "x" }))).toBe(
+        hex(signature),
+      );
+    }
+
+    // From elsewhere: only an exportable key shows its material.
+    const system = createSystem().withSigningAlgorithm(ecdsaP256SigningAlgorithm).create();
+    const foreign = await system.signing.importPrivateKey({
+      format: "pkcs8",
+      data: pair!.privateKey,
+      exportable: true,
+    });
+    expect(hex(await provider.signing.sign({ privateKey: foreign, data: "x" }))).toBe(
+      hex(signature),
+    );
+    const hidden = await system.signing.importPrivateKey({
+      format: "pkcs8",
+      data: pair!.privateKey,
+    });
+    await expect(provider.signing.sign({ privateKey: hidden, data: "x" })).rejects.toThrow(
+      /^Could not sign: A deterministic ECDSA signature needs the private key's material/,
+    );
+  });
+
+  test("Sequence of key pairs", async () => {
+    const [first, second] = testSigningKeyPairs.ed25519;
+    const provider = createCryptographyProvider()
+      .withSigningKeyPairSequence([first!, second!])
+      .create();
+    const a = await provider.signing.generateKeyPair();
+    const b = await provider.signing.generateKeyPair();
+    expect(await provider.signing.exportPublicKey({ key: a.publicKey, format: "raw" })).toEqual(
+      first!.publicKey,
+    );
+    expect(await provider.signing.exportPublicKey({ key: b.publicKey, format: "raw" })).toEqual(
+      second!.publicKey,
+    );
+    await expect(provider.signing.generateKeyPair()).rejects.toThrow(
+      new RangeError("3rd signing key pair requested, 2 declared"),
+    );
+  });
+
+  test("testSigningKeyPairs returns fresh copies", () => {
+    const first = testSigningKeyPairs.ed25519;
+    first[0]!.privateKey.fill(0);
+    expect(testSigningKeyPairs.ed25519[0]!.privateKey).not.toEqual(first[0]!.privateKey);
+    expect(testSigningKeyPairs.ecdsaP256).toHaveLength(3);
+  });
+
+  test("refuses bad declarations", () => {
+    const builder = createCryptographyProvider();
+    expect(() => builder.withFixedSigningKeyPair(null as never)).toThrow(TypeError);
+    expect(() => builder.withFixedSigningKeyPair("pair" as never)).toThrow(
+      new TypeError(
+        "signing key pair must be { privateKey, publicKey }, e.g. from testSigningKeyPairs",
+      ),
+    );
+    expect(() =>
+      builder.withFixedSigningKeyPair({ privateKey: new Uint8Array() } as never),
+    ).toThrow(new TypeError("signing key pair.publicKey must be a Uint8Array"));
+    expect(() =>
+      builder.withSigningKeyPairSequence([{ publicKey: new Uint8Array() } as never]),
+    ).toThrow(new TypeError("signing key pair [0].privateKey must be a Uint8Array"));
+  });
+});
+
+describe("unsupported algorithms", () => {
+  test("withUnsupportedAlgorithms makes the provider throw like a runtime lacking them", async () => {
+    const provider = createCryptographyProvider()
+      .withUnsupportedAlgorithms([ed25519SigningAlgorithm])
+      .create();
+    await expect(provider.assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
+    await expect(provider.signing.generateKeyPair()).rejects.toThrow(
+      "Ed25519 is not supported by this runtime",
+    );
+  });
+
+  test("and lets tests exercise fallbacks", async () => {
+    const provider = createCryptographyProvider()
+      .withUnsupportedAlgorithms([ed25519SigningAlgorithm])
+      .withBestEffort({ signing: [ecdsaP256SigningAlgorithm] })
+      .withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0]!)
+      .create();
+    await provider.assertUsable();
+    expect(provider.signing.algorithm).toBe(ecdsaP256SigningAlgorithm);
+    const { privateKey } = await provider.signing.generateKeyPair();
+    const signature = await provider.signing.sign({ privateKey, data: "x" });
+    expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
+  });
+
+  test("refuses bad arguments", () => {
+    expect(() =>
+      createCryptographyProvider().withUnsupportedAlgorithms(ed25519SigningAlgorithm as never),
+    ).toThrow(new TypeError("withUnsupportedAlgorithms takes an array of algorithms"));
+  });
+});

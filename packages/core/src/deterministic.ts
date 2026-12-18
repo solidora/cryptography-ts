@@ -1,0 +1,21 @@
+/**
+ * Deterministic cryptography providers, for tests: declare the bytes, nonces and keys they
+ * return; hashing, authentication codes, encryption, verification, import and export run the
+ * real algorithms, and ECDSA P-256 signs as RFC 6979 specifies, so every output is reproducible.
+ * Never use them in production: their keys and nonces are known.
+ * @module
+ */
+export {
+  aesGcm256EncryptionAlgorithm,
+  ecdsaP256SigningAlgorithm,
+  ed25519SigningAlgorithm,
+  sha256HashAlgorithm,
+  sha384HashAlgorithm,
+  sha512HashAlgorithm,
+} from "./algorithms.ts";
+export { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
+export { createDeterministicCryptographyProvider as createCryptographyProvider } from "./deterministic-builder.ts";
+export type { IDeterministicCryptographyProviderBuilder } from "./deterministic-builder.ts";
+export { testSigningKeyPairs } from "./test-key-pairs.ts";
+export type { ITestSigningKeyPair, ITestSigningKeyPairs } from "./test-key-pairs.ts";
+export type * from "./types.ts";
