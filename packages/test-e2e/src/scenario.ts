@@ -1,7 +1,9 @@
 /*
  * Shared smoke checks: plain code, no test framework, so the same scenarios run on every runtime
- * and module format the package supports. A failed check rejects, and the unhandled rejection
- * makes the scenario exit non-zero. No top-level await: the scenarios also run as CommonJS.
+ * and module format the package supports. Every WebCrypto call is asynchronous, and the scenarios
+ * also run as CommonJS, so no top-level await: each scenario exports `done`, a promise settling
+ * once its steps have run. Workers and browsers await it; on Node, Bun and Deno a failed
+ * scenario leaves it rejected and unhandled, which exits non-zero.
  */
 import type { ICryptographyProvider } from "@solidora/cryptography";
 
@@ -34,25 +36,17 @@ export async function checkRejects(
   check(outcome instanceof type, `${what}: expected a ${type.name}, got ${String(outcome)}`);
 }
 
-/** Runs the steps in order, naming the failed step in its error. */
-export function scenario(steps: Record<string, () => Promise<void>>): void {
-  const run = async () => {
-    for (const [name, step] of Object.entries(steps)) {
-      try {
-        await step();
-      } catch (error) {
-        throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`, {
-          cause: error,
-        });
-      }
+/** Runs the steps in order, naming the failed step in its error: export the result as `done`. */
+export async function scenario(steps: Record<string, () => Promise<void>>): Promise<void> {
+  for (const [name, step] of Object.entries(steps)) {
+    try {
+      await step();
+    } catch (error) {
+      throw new Error(`${name}: ${error instanceof Error ? error.message : String(error)}`, {
+        cause: error,
+      });
     }
-  };
-  run().catch((error: unknown) => {
-    // Rethrown outside the promise chain: an uncaught error exits non-zero on every runtime.
-    setTimeout(() => {
-      throw error;
-    });
-  });
+  }
 }
 
 /** What every provider must honour, whatever its keys and nonces. */

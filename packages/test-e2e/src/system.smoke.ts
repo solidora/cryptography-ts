@@ -10,7 +10,7 @@ import { check, checkRejects, roundTrips, scenario } from "./scenario.ts";
 const provider = createCryptographyProvider().create();
 const ecdsa = createCryptographyProvider().withSigningAlgorithm(ecdsaP256SigningAlgorithm).create();
 
-scenario({
+export const done: Promise<void> = scenario({
   assertUsable: async () => {
     await provider.assertUsable();
     check(provider.signing.algorithm === ed25519SigningAlgorithm, "Ed25519 by default");

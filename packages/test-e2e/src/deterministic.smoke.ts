@@ -21,7 +21,7 @@ const provider = createCryptographyProvider()
   .withNonceSequence([unhex("000102030405060708090a0b")])
   .create();
 
-scenario({
+export const done: Promise<void> = scenario({
   ...roundTrips(provider),
   "Ed25519 golden signature": async () => {
     const { privateKey } = await provider.signing.generateKeyPair();
