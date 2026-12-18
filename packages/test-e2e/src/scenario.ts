@@ -11,16 +11,11 @@ export function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(`smoke check failed: ${message}`);
 }
 
-const hex = (bytes: Uint8Array): string =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-export const unhex = (text: string): Uint8Array =>
-  Uint8Array.from(text.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
-
-/** Checks two byte arrays hold the same bytes. */
-export function checkBytes(actual: Uint8Array, expected: Uint8Array | string, what: string): void {
-  const wanted = typeof expected === "string" ? expected : hex(expected);
-  check(hex(actual) === wanted, `${what}: got ${hex(actual)}, expected ${wanted}`);
+/** Checks `actual` holds the bytes written in hex as `expected`. */
+export function checkBytes(actual: Uint8Array, expected: string, what: string): void {
+  let got = "";
+  for (const byte of actual) got += (byte < 16 ? "0" : "") + byte.toString(16);
+  check(got === expected, `${what}: got ${got}, expected ${expected}`);
 }
 
 /** Checks `run` rejects with an error of class `type`. */

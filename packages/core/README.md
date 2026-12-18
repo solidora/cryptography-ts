@@ -28,43 +28,64 @@ deno add jsr:@solidora/cryptography
 
 ## Quick start
 
+Code receives an `ICryptographyProvider` and uses its five groups:
+
+```ts
+import { createCryptographyProvider, type ICryptographyProvider } from "@solidora/cryptography";
+
+async function protect(cryptography: ICryptographyProvider, message: string) {
+  const id = cryptography.bytes.generate({ length: 16 });
+  const digest = await cryptography.hashing.hash({ data: message });
+
+  const authenticationKey = await cryptography.messageAuthentication.generateKey();
+  const code = await cryptography.messageAuthentication.create({
+    key: authenticationKey,
+    data: message,
+  });
+
+  const encryptionKey = await cryptography.encryption.generateKey();
+  const encrypted = await cryptography.encryption.encrypt({ key: encryptionKey, data: message });
+
+  const { privateKey, publicKey } = await cryptography.signing.generateKeyPair();
+  const signature = await cryptography.signing.sign({ privateKey, data: message });
+
+  return {
+    id,
+    digest,
+    code,
+    encrypted,
+    signature,
+    authentic: await cryptography.messageAuthentication.verify({
+      key: authenticationKey,
+      data: message,
+      code,
+    }),
+    decrypted: await cryptography.encryption.decrypt({ key: encryptionKey, encrypted }),
+    signed: await cryptography.signing.verify({ publicKey, data: message, signature }),
+  };
+}
+
+const result = await protect(createCryptographyProvider().create(), "hello");
+```
+
+In tests, a deterministic provider declares the bytes, keys and nonce, so every output is the same on every run:
+
 ```ts
 import {
   createCryptographyProvider,
-  type IEncrypter,
-  type EncryptionKey,
-} from "@solidora/cryptography";
+  testSigningKeyPairs,
+} from "@solidora/cryptography/deterministic";
 
-class TokenSealer {
-  constructor(
-    private readonly encryption: IEncrypter,
-    private readonly key: EncryptionKey,
-  ) {}
+const deterministic = () =>
+  createCryptographyProvider()
+    .withFixedBytes(new Uint8Array(16))
+    .withFixedAuthenticationKey(new Uint8Array(64))
+    .withFixedEncryptionKey(new Uint8Array(32))
+    .withFixedNonce(new Uint8Array(12))
+    .withFixedSigningKeyPair(testSigningKeyPairs.ed25519[0])
+    .create();
 
-  seal(userId: string) {
-    return this.encryption.encrypt({ key: this.key, data: userId, additionalData: "session" });
-  }
-}
-
-const cryptography = createCryptographyProvider().create();
-const sealer = new TokenSealer(
-  cryptography.encryption,
-  await cryptography.encryption.generateKey(),
-);
-```
-
-```ts
-import { createCryptographyProvider } from "@solidora/cryptography/deterministic";
-
-const cryptography = createCryptographyProvider()
-  .withFixedEncryptionKey(new Uint8Array(32))
-  .withFixedNonce(new Uint8Array(12))
-  .create();
-const sealer = new TokenSealer(
-  cryptography.encryption,
-  await cryptography.encryption.generateKey(),
-);
-expect(await sealer.seal("user-1")).toEqual(await sealer.seal("user-1"));
+expect(await protect(deterministic(), "hello")).toEqual(await protect(deterministic(), "hello"));
 ```
 
 ## API
@@ -78,18 +99,6 @@ The provider is grouped by role: `bytes`, `hashing`, `messageAuthentication`, `e
 | `messageAuthentication` | `create`, `verify`, `generateKey`, `importKey`, `exportKey`                                                       | HMAC-SHA-256     |
 | `encryption`            | `encrypt`, `decrypt`, `generateKey`, `importKey`, `exportKey`                                                     | AES-256-GCM      |
 | `signing`               | `sign`, `verify`, `generateKeyPair`, `importPublicKey`, `importPrivateKey`, `exportPublicKey`, `exportPrivateKey` | Ed25519          |
-
-```ts
-const digest = await cryptography.hashing.hash({ data: "abc" });
-
-const macKey = await cryptography.messageAuthentication.generateKey();
-const code = await cryptography.messageAuthentication.create({ key: macKey, data: "message" });
-await cryptography.messageAuthentication.verify({ key: macKey, data: "message", code }); // true
-
-const { privateKey, publicKey } = await cryptography.signing.generateKeyPair();
-const signature = await cryptography.signing.sign({ privateKey, data: "message" });
-await cryptography.signing.verify({ publicKey, data: "message", signature }); // true
-```
 
 `bytes.generate` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
 

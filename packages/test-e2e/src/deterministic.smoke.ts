@@ -6,7 +6,7 @@ import {
   ed25519SigningAlgorithm,
   testSigningKeyPairs,
 } from "@solidora/cryptography/deterministic";
-import { check, checkBytes, checkRejects, roundTrips, scenario, unhex } from "./scenario.ts";
+import { check, checkBytes, checkRejects, roundTrips, scenario } from "./scenario.ts";
 
 // The same values as the golden-values unit tests: the packed build gives what the sources give.
 const ed25519Empty =
@@ -14,11 +14,14 @@ const ed25519Empty =
 const ecdsaEmpty =
   "c2a7be6dde476e4e381385ba25f554dae9cc6087b1d7ef13b70357ffae62cd2634356e119d81b2ec8cab5d612255f86a98912d716e1b9da3c222904166ff8b88";
 
+/** The bytes 0, 1, 2, …: the golden values' key and nonce. */
+const counting = (length: number) => Uint8Array.from({ length }, (_, i) => i);
+
 const keyPairs = testSigningKeyPairs;
 const provider = createCryptographyProvider()
   .withFixedSigningKeyPair(keyPairs.ed25519[0]!)
-  .withFixedEncryptionKey(unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"))
-  .withNonceSequence([unhex("000102030405060708090a0b")])
+  .withFixedEncryptionKey(counting(32))
+  .withNonceSequence([counting(12)])
   .create();
 
 export const done: Promise<void> = scenario({

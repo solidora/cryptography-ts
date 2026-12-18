@@ -162,6 +162,13 @@ function assertSource(
   return { format, data: options.data };
 }
 
+/** The checked source and `exportable` option of a symmetric `importKey` call. */
+function symmetricImport(options: unknown): [SymmetricKeySource, boolean] {
+  const checked = assertOptions(options, "importKey");
+  const source = assertSource(checked, ["raw", "jwk"]) as SymmetricKeySource;
+  return [source, exportableOf(checked as IExportableOption)];
+}
+
 /** Runs a WebCrypto operation, turning its failure into a `TypeError` naming the operation. */
 async function operating<T>(what: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -230,11 +237,8 @@ function messageAuthenticationGroup(
       return (await sources.authenticationKey(await hash.resolve(), exportable)) as never;
     },
     async importKey(options: SymmetricKeySource & IExportableOption) {
-      const source = assertSource(assertOptions(options, "importKey"), ["raw", "jwk"]);
-      const exportable = exportableOf(options);
-      return (await (
-        await hash.resolve()
-      ).importAuthenticationKey(source as SymmetricKeySource, exportable)) as never;
+      const [source, exportable] = symmetricImport(options);
+      return (await (await hash.resolve()).importAuthenticationKey(source, exportable)) as never;
     },
     async exportKey(options: { key: AuthenticationKey; format: "raw" | "jwk" }) {
       const { key: value, format } = assertOptions(options, "exportKey");
@@ -280,11 +284,8 @@ function encryptionGroup(
       return (await sources.encryptionKey(await encryption.resolve(), exportable)) as never;
     },
     async importKey(options: SymmetricKeySource & IExportableOption) {
-      const source = assertSource(assertOptions(options, "importKey"), ["raw", "jwk"]);
-      const exportable = exportableOf(options);
-      return (await (
-        await encryption.resolve()
-      ).importKey(source as SymmetricKeySource, exportable)) as never;
+      const [source, exportable] = symmetricImport(options);
+      return (await (await encryption.resolve()).importKey(source, exportable)) as never;
     },
     async exportKey(options: { key: ICryptoKey; format: "raw" | "jwk" }) {
       const { key: value, format } = assertOptions(options, "exportKey");

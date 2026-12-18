@@ -2,7 +2,7 @@ import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
 import { scalarOfJwk, signRfc6979 } from "./ecdsa-p256-rfc6979.ts";
 import { CryptographyProvider, type ProviderSources } from "./provider.ts";
-import { assertWebCrypto, bestEffortFallbacks, defaultConfiguration } from "./system-builder.ts";
+import { AlgorithmsBuilder, assertWebCrypto } from "./system-builder.ts";
 import type { ITestSigningKeyPair } from "./test-key-pairs.ts";
 import type {
   IBestEffort,
@@ -251,8 +251,10 @@ function deterministicSources(
   };
 }
 
-class DeterministicCryptographyProviderBuilder implements IDeterministicCryptographyProviderBuilder {
-  #configuration = defaultConfiguration();
+class DeterministicCryptographyProviderBuilder
+  extends AlgorithmsBuilder
+  implements IDeterministicCryptographyProviderBuilder
+{
   #declarations: Declarations = {};
   #unsupported = new Set<unknown>();
 
@@ -327,26 +329,6 @@ class DeterministicCryptographyProviderBuilder implements IDeterministicCryptogr
     );
   }
 
-  withHashAlgorithm(algorithm: IHashAlgorithm): this {
-    this.#configuration.hash = algorithm;
-    return this;
-  }
-
-  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): this {
-    this.#configuration.encryption = algorithm;
-    return this;
-  }
-
-  withSigningAlgorithm(algorithm: ISigningAlgorithm): this {
-    this.#configuration.signing = algorithm;
-    return this;
-  }
-
-  withBestEffort(bestEffort: IBestEffort): this {
-    this.#configuration.signingFallbacks = bestEffortFallbacks(bestEffort);
-    return this;
-  }
-
   withUnsupportedAlgorithms(
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
   ): this {
@@ -359,7 +341,7 @@ class DeterministicCryptographyProviderBuilder implements IDeterministicCryptogr
   create(): ICryptographyProvider {
     assertWebCrypto();
     return new CryptographyProvider(
-      { ...this.#configuration },
+      { ...this.configuration },
       deterministicSources({ ...this.#declarations }, new Set(this.#unsupported)),
     );
   }

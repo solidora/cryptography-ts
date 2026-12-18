@@ -37,7 +37,7 @@ export interface ICryptographyProviderBuilder {
 }
 
 /** The configuration every builder starts from. */
-export function defaultConfiguration(): ProviderConfiguration {
+function defaultConfiguration(): ProviderConfiguration {
   return {
     hash: sha256HashAlgorithm,
     encryption: aesGcm256EncryptionAlgorithm,
@@ -47,7 +47,7 @@ export function defaultConfiguration(): ProviderConfiguration {
 }
 
 /** Validates and applies `withBestEffort`'s argument. */
-export function bestEffortFallbacks(bestEffort: IBestEffort): readonly ISigningAlgorithm[] {
+function bestEffortFallbacks(bestEffort: IBestEffort): readonly ISigningAlgorithm[] {
   if (typeof bestEffort !== "object" || bestEffort === null) {
     throw new TypeError(
       "withBestEffort takes an object, e.g. { signing: [ecdsaP256SigningAlgorithm] }",
@@ -77,32 +77,37 @@ const systemSources: ProviderSources = {
   isSupported: (algorithm) => algorithm.isSupported(),
 };
 
-class SystemCryptographyProviderBuilder implements ICryptographyProviderBuilder {
-  #configuration = defaultConfiguration();
+/** The algorithm settings both builders share; each adds its own `create()`. */
+export abstract class AlgorithmsBuilder implements ICryptographyProviderBuilder {
+  protected readonly configuration: ProviderConfiguration = defaultConfiguration();
 
   withHashAlgorithm(algorithm: IHashAlgorithm): this {
-    this.#configuration.hash = algorithm;
+    this.configuration.hash = algorithm;
     return this;
   }
 
   withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): this {
-    this.#configuration.encryption = algorithm;
+    this.configuration.encryption = algorithm;
     return this;
   }
 
   withSigningAlgorithm(algorithm: ISigningAlgorithm): this {
-    this.#configuration.signing = algorithm;
+    this.configuration.signing = algorithm;
     return this;
   }
 
   withBestEffort(bestEffort: IBestEffort): this {
-    this.#configuration.signingFallbacks = bestEffortFallbacks(bestEffort);
+    this.configuration.signingFallbacks = bestEffortFallbacks(bestEffort);
     return this;
   }
 
+  abstract create(): ICryptographyProvider;
+}
+
+class SystemCryptographyProviderBuilder extends AlgorithmsBuilder {
   create(): ICryptographyProvider {
     assertWebCrypto();
-    return new CryptographyProvider({ ...this.#configuration }, systemSources);
+    return new CryptographyProvider({ ...this.configuration }, systemSources);
   }
 }
 
