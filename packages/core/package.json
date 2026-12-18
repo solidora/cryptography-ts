@@ -1,0 +1,72 @@
+{
+  "name": "@solidora/cryptography",
+  "version": "0.0.0",
+  "private": false,
+  "description": "Solid cryptography. Own keys. Better tests.",
+  "keywords": [
+    "aes-gcm",
+    "cryptography",
+    "dependency-injection",
+    "deterministic",
+    "ecdsa",
+    "ed25519",
+    "encryption",
+    "hmac",
+    "mock",
+    "rfc6979",
+    "sha256",
+    "signature",
+    "testing",
+    "typescript",
+    "webcrypto"
+  ],
+  "homepage": "https://github.com/solidora/cryptography-ts#readme",
+  "bugs": {
+    "url": "https://github.com/solidora/cryptography-ts/issues"
+  },
+  "license": "MIT",
+  "author": "jaenyf",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/solidora/cryptography-ts.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "typesVersions": {
+    "*": {
+      "deterministic": [
+        "./dist/deterministic.d.cts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./deterministic": {
+      "import": "./dist/deterministic.mjs",
+      "require": "./dist/deterministic.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "check": "vp check && deno publish --dry-run --allow-dirty && node ../../scripts/check-docs.ts"
+  },
+  "engines": {
+    "bun": ">=1.1.27",
+    "deno": ">=1.43",
+    "node": ">=20.4.0"
+  }
+}
