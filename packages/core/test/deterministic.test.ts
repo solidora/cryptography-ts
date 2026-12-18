@@ -171,10 +171,10 @@ describe("Sequence end (whenExhausted)", () => {
       new RangeError(exhausted("bytes", 0)),
     );
     expect(() => builder.withNonceSequence([], { whenExhausted: "cycle" })).toThrow(
-      new RangeError("An empty nonce sequence cannot cycle"),
+      new RangeError('An empty nonce sequence can\'t use whenExhausted "cycle"'),
     );
     expect(() => builder.withSigningKeyPairSequence([], { whenExhausted: "repeatLast" })).toThrow(
-      new RangeError("An empty signing key pair sequence cannot repeat its last value"),
+      new RangeError('An empty signing key pair sequence can\'t use whenExhausted "repeatLast"'),
     );
   });
 
@@ -207,7 +207,7 @@ describe("Sequence end (whenExhausted)", () => {
       builder.withEncryptionKeySequence([one], { whenExhausted: "loop" as never }),
     ).toThrow(
       new TypeError(
-        'encryption key sequence option whenExhausted must be "throw", "cycle" or "repeatLast"',
+        'The encryption key sequence option whenExhausted must be "throw", "cycle" or "repeatLast", not loop',
       ),
     );
   });

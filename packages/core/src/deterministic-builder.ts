@@ -47,35 +47,35 @@ export interface IArrangedCryptographyProviderBuilder {
   withFixedBytes(bytes: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `bytes.generate()` returns the next bytes; the call's length must match. */
   withBytesSequence(
-    sequence: readonly Uint8Array[],
+    byteArrays: readonly Uint8Array[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
   /** Every `encryption.encrypt()` uses this nonce. */
   withFixedNonce(nonce: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `encryption.encrypt()` uses the next nonce. */
   withNonceSequence(
-    sequence: readonly Uint8Array[],
+    nonces: readonly Uint8Array[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
   /** Every `encryption.generateKey()` returns a key with this raw material. */
   withFixedEncryptionKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `encryption.generateKey()` returns a key with the next raw material. */
   withEncryptionKeySequence(
-    sequence: readonly Uint8Array[],
+    keys: readonly Uint8Array[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
   /** Every `messageAuthentication.generateKey()` returns a key with this raw material. */
   withFixedAuthenticationKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
   /** Each `messageAuthentication.generateKey()` returns a key with the next raw material. */
   withAuthenticationKeySequence(
-    sequence: readonly Uint8Array[],
+    keys: readonly Uint8Array[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
   /** Every `signing.generateKeyPair()` returns this key pair, e.g. from `testSigningKeyPairs`. */
   withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): IArrangedCryptographyProviderBuilder;
   /** Each `signing.generateKeyPair()` returns the next key pair. */
   withSigningKeyPairSequence(
-    sequence: readonly ITestSigningKeyPair[],
+    keyPairs: readonly ITestSigningKeyPair[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
   /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
@@ -107,7 +107,7 @@ function assertSequenceEnd(options: unknown, what: string): SequenceEnd {
   const { whenExhausted = "throw" } = options as ISequenceOptions;
   if (!sequenceEnds.includes(whenExhausted)) {
     throw new TypeError(
-      `${what} sequence option whenExhausted must be "throw", "cycle" or "repeatLast"`,
+      `The ${what} sequence option whenExhausted must be "throw", "cycle" or "repeatLast", not ${String(whenExhausted)}`,
     );
   }
   return whenExhausted;
@@ -122,9 +122,7 @@ class Declared<T> {
 
   constructor(name: string, values: readonly T[], end: SequenceEnd) {
     if (values.length === 0 && end !== "throw") {
-      throw new RangeError(
-        `An empty ${name} sequence cannot ${end === "cycle" ? "cycle" : "repeat its last value"}`,
-      );
+      throw new RangeError(`An empty ${name} sequence can't use whenExhausted "${end}"`);
     }
     this.#name = name;
     this.#values = values;
@@ -333,16 +331,16 @@ class ArrangedCryptographyProviderBuilder
     return this.#declare("bytes", "bytes", [assertCopy(bytes, "bytes")], "repeatLast");
   }
 
-  withBytesSequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("bytes", "bytes", sequence, options, assertCopy);
+  withBytesSequence(byteArrays: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("bytes", "bytes", byteArrays, options, assertCopy);
   }
 
   withFixedNonce(nonce: Uint8Array): this {
     return this.#declare("nonce", "nonce", [assertCopy(nonce, "nonce")], "repeatLast");
   }
 
-  withNonceSequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("nonce", "nonce", sequence, options, assertCopy);
+  withNonceSequence(nonces: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("nonce", "nonce", nonces, options, assertCopy);
   }
 
   withFixedEncryptionKey(key: Uint8Array): this {
@@ -354,8 +352,8 @@ class ArrangedCryptographyProviderBuilder
     );
   }
 
-  withEncryptionKeySequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("encryptionKey", "encryption key", sequence, options, assertCopy);
+  withEncryptionKeySequence(keys: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("encryptionKey", "encryption key", keys, options, assertCopy);
   }
 
   withFixedAuthenticationKey(key: Uint8Array): this {
@@ -367,11 +365,11 @@ class ArrangedCryptographyProviderBuilder
     );
   }
 
-  withAuthenticationKeySequence(sequence: readonly Uint8Array[], options?: ISequenceOptions): this {
+  withAuthenticationKeySequence(keys: readonly Uint8Array[], options?: ISequenceOptions): this {
     return this.#declareSequence(
       "authenticationKey",
       "authentication key",
-      sequence,
+      keys,
       options,
       assertCopy,
     );
@@ -387,13 +385,13 @@ class ArrangedCryptographyProviderBuilder
   }
 
   withSigningKeyPairSequence(
-    sequence: readonly ITestSigningKeyPair[],
+    keyPairs: readonly ITestSigningKeyPair[],
     options?: ISequenceOptions,
   ): this {
     return this.#declareSequence(
       "signingKeyPair",
       "signing key pair",
-      sequence,
+      keyPairs,
       options,
       assertKeyPair,
     );
