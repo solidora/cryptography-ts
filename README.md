@@ -1,6 +1,6 @@
-# @solidora
+# @solidora/cryptography
 
-## Solid core. Own state. Better tests.
+## Solid cryptography. Own keys. Better tests.
 
 <p align="center">
   <a href="https://solidora.github.io">
@@ -11,6 +11,13 @@
   </a>
 </p>
 
+Injectable cryptography for TypeScript and JavaScript: secure bytes, hashing, message authentication, authenticated encryption and signatures over WebCrypto, through an `ICryptographyProvider`.  
+Swap in a deterministic provider when tests need the same keys, nonces and signatures every run.
+
+**`@solidora/cryptography` is still in a PRE-MAJOR version and subject to BREAKING CHANGES!**
+
+See [packages/core](./packages/core) for the API and details.
+
 ## License
 
-[MIT](./LICENSE)
+[MIT](https://github.com/solidora/cryptography-ts/blob/main/LICENSE)
