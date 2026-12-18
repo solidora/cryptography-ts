@@ -28,8 +28,6 @@ deno add jsr:@solidora/cryptography
 
 ## Quick start
 
-Code receives an `ICryptographyProvider` and uses its five groups:
-
 ```ts
 import { createCryptographyProvider, type ICryptographyProvider } from "@solidora/cryptography";
 
