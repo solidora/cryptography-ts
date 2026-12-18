@@ -19,6 +19,7 @@ const counting = (length: number) => Uint8Array.from({ length }, (_, i) => i);
 
 const keyPairs = testSigningKeyPairs;
 const provider = createCryptographyProvider()
+  .asArranged()
   .withFixedSigningKeyPair(keyPairs.ed25519[0]!)
   .withFixedEncryptionKey(counting(32))
   .withNonceSequence([counting(12)])
@@ -36,6 +37,7 @@ export const done: Promise<void> = scenario({
   },
   "ECDSA RFC 6979 golden signature": async () => {
     const ecdsa = createCryptographyProvider()
+      .asArranged()
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
       .withFixedSigningKeyPair(keyPairs.ecdsaP256[0]!)
       .create();
@@ -58,10 +60,12 @@ export const done: Promise<void> = scenario({
   },
   "unsupported algorithms and fallbacks": async () => {
     const strict = createCryptographyProvider()
+      .asArranged()
       .withUnsupportedAlgorithms([ed25519SigningAlgorithm])
       .create();
     await checkRejects(() => strict.assertUsable(), UnsupportedAlgorithmError, "strict");
     const fallback = createCryptographyProvider()
+      .asArranged()
       .withUnsupportedAlgorithms([ed25519SigningAlgorithm])
       .withBestEffort({ signing: [ecdsaP256SigningAlgorithm] })
       .create();

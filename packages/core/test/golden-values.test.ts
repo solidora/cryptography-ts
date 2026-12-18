@@ -31,7 +31,7 @@ describe("strings.json", () => {
     accepted: { text: string; utf8: string }[];
     rejected: { utf16: number[]; reason: string }[];
   }>("strings.json");
-  const provider = createCryptographyProvider().create();
+  const provider = createCryptographyProvider().asArranged().create();
 
   test("version 1: UTF-8, no normalization", () => {
     expect(spec).toMatchObject({ version: 1, encoding: "utf-8", normalization: "none" });
@@ -144,6 +144,7 @@ describe("encryption.json", () => {
     "encrypts $data under key $key",
     async ({ key, nonce, data, additionalData, encrypted }) => {
       const provider = createCryptographyProvider()
+        .asArranged()
         .withFixedEncryptionKey(unhex(key))
         .withFixedNonce(unhex(nonce))
         .create();
@@ -213,6 +214,7 @@ describe("signing.json", () => {
     test.each(cases)("signs $data ($source)", async ({ key, testKeyPair, data, signature }) => {
       const pair = key ?? testKeyPairs[testKeyPair!];
       const provider = createCryptographyProvider()
+        .asArranged()
         .withSigningAlgorithm(algorithm)
         .withFixedSigningKeyPair({
           privateKey: unhex(pair.pkcs8),

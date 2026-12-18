@@ -22,7 +22,9 @@ import { createCryptographyProvider, testSigningKeyPairs } from "../src/determin
 
 test("both builders create the same provider type", () => {
   expectTypeOf(createSystem().create()).toEqualTypeOf<ICryptographyProvider>();
-  expectTypeOf(createCryptographyProvider().create()).toEqualTypeOf<ICryptographyProvider>();
+  expectTypeOf(
+    createCryptographyProvider().asArranged().create(),
+  ).toEqualTypeOf<ICryptographyProvider>();
   expectTypeOf(createSystem().create().signing.algorithm).toEqualTypeOf<ISigningAlgorithm>();
 });
 

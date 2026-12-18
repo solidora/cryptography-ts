@@ -76,6 +76,7 @@ import {
 
 const deterministic = () =>
   createCryptographyProvider()
+    .asArranged()
     .withFixedBytes(new Uint8Array(16))
     .withFixedAuthenticationKey(new Uint8Array(64))
     .withFixedEncryptionKey(new Uint8Array(32))
@@ -152,7 +153,7 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 
 ## Deterministic providers
 
-`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness with declared values. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Each value is declared Fixed (the same every time) or as a Sequence (each value once, then a `RangeError`, so nothing is reused by accident); an undeclared value throws a `TypeError` naming the builder methods.
+`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness with declared values. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Start with `asArranged()`, then declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the builder methods. The algorithm settings (`withHashAlgorithm`, `withBestEffort`, …) come after `asArranged()` too.
 
 | Declares                 | Fixed                        | Sequence                        |
 | ------------------------ | ---------------------------- | ------------------------------- |
@@ -162,6 +163,15 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 | authentication keys      | `withFixedAuthenticationKey` | `withAuthenticationKeySequence` |
 | signing key pairs        | `withFixedSigningKeyPair`    | `withSigningKeyPairSequence`    |
 
+A Sequence returns each value once, in order. Its `whenExhausted` option says what happens once they are used up: `"throw"` a `RangeError` (the default, so nothing is reused by accident), `"cycle"` back to the first value, or `"repeatLast"` value forever. A Fixed value is a one-value Sequence that repeats.
+
+```ts
+createCryptographyProvider()
+  .asArranged()
+  .withNonceSequence([nonceA, nonceB], { whenExhausted: "cycle" }) // A, B, A, B, …
+  .create();
+```
+
 ```ts
 import {
   createCryptographyProvider,
@@ -170,6 +180,7 @@ import {
 } from "@solidora/cryptography/deterministic";
 
 const cryptography = createCryptographyProvider()
+  .asArranged()
   .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
   .withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0])
   .create();
@@ -186,7 +197,7 @@ Never use a deterministic provider in production: its keys and nonces are known,
 ## Errors
 
 - `TypeError`: a wrong argument (a key of the wrong kind, a missing option, a bad JWK) or a failed import.
-- `RangeError`: a wrong length, or a deterministic Sequence used up.
+- `RangeError`: a wrong length, or a deterministic Sequence used up (with `whenExhausted: "throw"`).
 - `DecryptionError`: decryption failed; the runtime's error is its `cause`.
 - `UnsupportedAlgorithmError`: the runtime lacks the algorithm and every fallback; `.algorithm` is the configured one.
 

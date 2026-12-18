@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { P256_ORDER, fromHex, lowS, toBigInt, toFixedBytes } from "../src/algorithms.ts";
-import { ordinal } from "../src/deterministic-builder.ts";
 import {
   G,
   addPoints,
@@ -143,23 +142,5 @@ describe("helpers", () => {
     ["_-8", 0xffefn],
   ])("scalarOfJwk reads base64url %s", (d, scalar) => {
     expect(scalarOfJwk(d)).toBe(scalar);
-  });
-
-  test.each([
-    [1, "1st"],
-    [2, "2nd"],
-    [3, "3rd"],
-    [4, "4th"],
-    [10, "10th"],
-    [11, "11th"],
-    [12, "12th"],
-    [13, "13th"],
-    [21, "21st"],
-    [22, "22nd"],
-    [23, "23rd"],
-    [101, "101st"],
-    [111, "111th"],
-  ])("ordinal(%d) is %s", (n, text) => {
-    expect(ordinal(n)).toBe(text);
   });
 });
