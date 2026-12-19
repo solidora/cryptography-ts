@@ -34,9 +34,18 @@
 // Run it with: vp run verify-packages [--tarballs <dir>]
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const ROOT = process.cwd();
 
@@ -301,6 +310,23 @@ function extract(tarball: string, into: string): void {
   execFileSync("tar", ["-xzf", tarball, "-C", into, "--strip-components=1"], { stdio: "inherit" });
 }
 
+/**
+ * Copies a package's runtime dependencies into the staging tree, as the lockfile installed them
+ * for it, so its imports resolve the way they would for a consumer.
+ */
+function stageDependencies(dir: string, pkg: PackageJson, stagingModules: string): void {
+  const require = createRequire(join(dir, "package.json"));
+  for (const name of Object.keys(pkg.dependencies ?? {})) {
+    const into = join(stagingModules, name);
+    if (existsSync(into)) continue;
+    try {
+      cpSync(dirname(require.resolve(`${name}/package.json`)), into, { recursive: true });
+    } catch {
+      fail(pkg.name, `depends on ${name}, which isn't installed - run \`vp install\` first`);
+    }
+  }
+}
+
 /** Imports a subpath through Node's resolver, from the staging tree. */
 function checkImport(
   pkg: PackageJson,
@@ -374,6 +400,7 @@ function main(): void {
       checkContents(pkg, files);
       checkDeclaredFiles(pkg, files);
       extract(filename, join(stagingModules, pkg.name));
+      stageDependencies(absolute, pkg, stagingModules);
     }
 
     for (const pkg of pkgs) {
