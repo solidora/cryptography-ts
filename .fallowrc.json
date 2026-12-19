@@ -15,5 +15,6 @@
       }
     ]
   },
-  "publicPackages": ["@solidora/cryptography"]
+  "publicPackages": ["@solidora/cryptography"],
+  "ignoreDependencies": ["@solidora/core"]
 }
