@@ -13,7 +13,7 @@ import type {
   IHashing,
   IJsonWebKey,
   IMessageAuthentication,
-  ISecureByteGenerator,
+  ISecureRandomness,
   ISigning,
   ISigningAlgorithm,
   SigningPrivateKeySource,
@@ -28,12 +28,12 @@ export interface RawKeyPair {
 }
 
 /**
- * Where a provider takes everything that is not deterministic by nature: bytes, nonces, new
+ * Where a provider takes everything that is not deterministic by nature: random bytes, nonces, new
  * keys, and signatures whose algorithm draws randomness of its own. A system provider draws
  * them from the platform; a deterministic provider replays declared values.
  */
 export interface ProviderSources {
-  bytes(length: number): Uint8Array;
+  randomBytes(length: number): Uint8Array;
   nonce(algorithm: IEncryptionAlgorithm): Uint8Array;
   encryptionKey(algorithm: IEncryptionAlgorithm, exportable: boolean): Promise<ICryptoKey>;
   authenticationKey(algorithm: IHashAlgorithm, exportable: boolean): Promise<ICryptoKey>;
@@ -183,7 +183,7 @@ const optionalBytes = (value: BytesLike | undefined, what: string) =>
 
 /** The provider behind both the system and the deterministic builders. */
 export class CryptographyProvider implements ICryptographyProvider {
-  readonly bytes: ISecureByteGenerator;
+  readonly secureRandomness: ISecureRandomness;
   readonly hashing: IHashing;
   readonly messageAuthentication: IMessageAuthentication;
   readonly encryption: IEncryption;
@@ -196,8 +196,9 @@ export class CryptographyProvider implements ICryptographyProvider {
     const signing = new Resolution(configuration.signing, configuration.signingFallbacks, sources);
     this.#resolutions = [hash, encryption, signing];
 
-    this.bytes = {
-      generate: (options) => sources.bytes(assertLength(assertOptions(options, "generate").length)),
+    this.secureRandomness = {
+      generateBytes: (options) =>
+        sources.randomBytes(assertLength(assertOptions(options, "generateBytes").length)),
     };
     this.hashing = hashingGroup(hash);
     this.messageAuthentication = messageAuthenticationGroup(hash, sources);

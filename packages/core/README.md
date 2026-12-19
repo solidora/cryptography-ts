@@ -32,7 +32,7 @@ deno add jsr:@solidora/cryptography
 import { createCryptographyProvider, type ICryptographyProvider } from "@solidora/cryptography";
 
 async function protect(cryptography: ICryptographyProvider, message: string) {
-  const id = cryptography.bytes.generate({ length: 16 });
+  const id = cryptography.secureRandomness.generateBytes({ length: 16 });
   const digest = await cryptography.hashing.hash({ data: message });
 
   const authenticationKey = await cryptography.messageAuthentication.generateKey();
@@ -77,7 +77,7 @@ import {
 const deterministic = () =>
   createCryptographyProvider()
     .asArranged()
-    .withFixedBytes(new Uint8Array(16))
+    .withFixedRandomBytes(new Uint8Array(16))
     .withFixedAuthenticationKey(new Uint8Array(64))
     .withFixedEncryptionKey(new Uint8Array(32))
     .withFixedNonce(new Uint8Array(12))
@@ -89,17 +89,17 @@ expect(await protect(deterministic(), "hello")).toEqual(await protect(determinis
 
 ## API
 
-The provider is grouped by role: `bytes`, `hashing`, `messageAuthentication`, `encryption` and `signing`. Every method takes one options object. Each action also has its own interface (`IHasher`, `IEncrypter`, `IDecrypter`, `ISigner`, `ISignatureVerifier`, …), so code asks for only what it uses: a service that only verifies signatures can never sign. Inputs are a `Uint8Array` or a string, encoded as UTF-8 with no normalization; a string holding a lone surrogate is a `TypeError`.
+The provider is grouped by role: `secureRandomness`, `hashing`, `messageAuthentication`, `encryption` and `signing`. Every method takes one options object. Each action also has its own interface (`ISecureRandomByteGenerator`, `IHasher`, `IEncrypter`, `IDecrypter`, `ISigner`, `ISignatureVerifier`, …), so code asks for only what it uses: a service that only verifies signatures can never sign. Inputs are a `Uint8Array` or a string, encoded as UTF-8 with no normalization; a string holding a lone surrogate is a `TypeError`.
 
 | Group                   | Methods                                                                                                           | Default          |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `bytes`                 | `generate({ length })`                                                                                            | WebCrypto CSPRNG |
+| `secureRandomness`      | `generateBytes({ length })`                                                                                       | WebCrypto CSPRNG |
 | `hashing`               | `hash({ data })`                                                                                                  | SHA-256          |
 | `messageAuthentication` | `create`, `verify`, `generateKey`, `importKey`, `exportKey`                                                       | HMAC-SHA-256     |
 | `encryption`            | `encrypt`, `decrypt`, `generateKey`, `importKey`, `exportKey`                                                     | AES-256-GCM      |
 | `signing`               | `sign`, `verify`, `generateKeyPair`, `importPublicKey`, `importPrivateKey`, `exportPublicKey`, `exportPrivateKey` | Ed25519          |
 
-`bytes.generate` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
+`secureRandomness.generateBytes` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
 
 ### Encryption
 
@@ -155,13 +155,13 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 
 `@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness with declared values. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Start with `asArranged()`, then declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the builder methods. The algorithm settings (`withHashAlgorithm`, `withBestEffort`, …) come after `asArranged()` too.
 
-| Declares                 | Fixed                        | Sequence                        |
-| ------------------------ | ---------------------------- | ------------------------------- |
-| `bytes.generate` results | `withFixedBytes`             | `withBytesSequence`             |
-| encryption nonces        | `withFixedNonce`             | `withNonceSequence`             |
-| encryption keys          | `withFixedEncryptionKey`     | `withEncryptionKeySequence`     |
-| authentication keys      | `withFixedAuthenticationKey` | `withAuthenticationKeySequence` |
-| signing key pairs        | `withFixedSigningKeyPair`    | `withSigningKeyPairSequence`    |
+| Declares                                 | Fixed                        | Sequence                        |
+| ---------------------------------------- | ---------------------------- | ------------------------------- |
+| `secureRandomness.generateBytes` results | `withFixedRandomBytes`       | `withRandomBytesSequence`       |
+| encryption nonces                        | `withFixedNonce`             | `withNonceSequence`             |
+| encryption keys                          | `withFixedEncryptionKey`     | `withEncryptionKeySequence`     |
+| authentication keys                      | `withFixedAuthenticationKey` | `withAuthenticationKeySequence` |
+| signing key pairs                        | `withFixedSigningKeyPair`    | `withSigningKeyPairSequence`    |
 
 A Sequence returns each value once, in order. Its `whenExhausted` option says what happens once they are used up: `"throw"` a `RangeError` (the default, so nothing is reused by accident), `"cycle"` back to the first value, or `"repeatLast"` value forever. A Fixed value is a one-value Sequence that repeats.
 

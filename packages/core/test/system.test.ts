@@ -64,20 +64,22 @@ describe("createCryptographyProvider (system)", () => {
   });
 });
 
-describe("bytes", () => {
-  const { bytes } = createCryptographyProvider().create();
+describe("secureRandomness", () => {
+  const { secureRandomness } = createCryptographyProvider().create();
 
   test("generates the requested number of bytes", () => {
-    expect(bytes.generate({ length: 0 })).toHaveLength(0);
-    expect(bytes.generate({ length: 200_000 })).toHaveLength(200_000);
-    expect(bytes.generate({ length: 16 })).not.toEqual(bytes.generate({ length: 16 }));
+    expect(secureRandomness.generateBytes({ length: 0 })).toHaveLength(0);
+    expect(secureRandomness.generateBytes({ length: 200_000 })).toHaveLength(200_000);
+    expect(secureRandomness.generateBytes({ length: 16 })).not.toEqual(
+      secureRandomness.generateBytes({ length: 16 }),
+    );
   });
 
   test("refuses bad arguments", () => {
-    expect(() => bytes.generate(undefined as never)).toThrow(
-      new TypeError("generate takes an options object"),
+    expect(() => secureRandomness.generateBytes(undefined as never)).toThrow(
+      new TypeError("generateBytes takes an options object"),
     );
-    expect(() => bytes.generate({ length: -1 })).toThrow(RangeError);
+    expect(() => secureRandomness.generateBytes({ length: -1 })).toThrow(RangeError);
   });
 });
 
