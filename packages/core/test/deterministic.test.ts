@@ -47,9 +47,9 @@ describe("createCryptographyProvider (deterministic)", () => {
 
   test("names the builder methods when a value is not declared", async () => {
     const provider = createCryptographyProvider().asArranged().create();
-    expect(() => provider.bytes.generate({ length: 1 })).toThrow(
+    expect(() => provider.secureRandomness.generateBytes({ length: 1 })).toThrow(
       new TypeError(
-        "bytes.generate() needs a declared value: call withFixedBytes() or withBytesSequence() on the builder",
+        "secureRandomness.generateBytes() needs a declared value: call withFixedRandomBytes() or withRandomBytesSequence() on the builder",
       ),
     );
     await expect(provider.encryption.generateKey()).rejects.toThrow(
@@ -68,59 +68,64 @@ describe("createCryptographyProvider (deterministic)", () => {
   });
 });
 
-describe("bytes", () => {
+describe("secureRandomness", () => {
   test("Fixed: the same bytes every time, as copies", () => {
     const declared = Uint8Array.of(1, 2, 3);
-    const provider = createCryptographyProvider().asArranged().withFixedBytes(declared).create();
+    const provider = createCryptographyProvider()
+      .asArranged()
+      .withFixedRandomBytes(declared)
+      .create();
     declared[0] = 9;
-    const first = provider.bytes.generate({ length: 3 });
+    const first = provider.secureRandomness.generateBytes({ length: 3 });
     first[1] = 9;
     expect(first).toEqual(Uint8Array.of(1, 9, 3));
-    expect(provider.bytes.generate({ length: 3 })).toEqual(Uint8Array.of(1, 2, 3));
+    expect(provider.secureRandomness.generateBytes({ length: 3 })).toEqual(Uint8Array.of(1, 2, 3));
   });
 
   test("Sequence: each value once, then a RangeError", () => {
     const provider = createCryptographyProvider()
       .asArranged()
-      .withBytesSequence([Uint8Array.of(1), Uint8Array.of(2)])
+      .withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)])
       .create();
-    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(1));
-    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(2));
-    expect(() => provider.bytes.generate({ length: 1 })).toThrow(
-      new RangeError(exhausted("bytes", 2)),
+    expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
+    expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(2));
+    expect(() => provider.secureRandomness.generateBytes({ length: 1 })).toThrow(
+      new RangeError(exhausted("random bytes", 2)),
     );
   });
 
   test("the requested length must match the declared bytes", () => {
     const provider = createCryptographyProvider()
       .asArranged()
-      .withFixedBytes(Uint8Array.of(1, 2))
+      .withFixedRandomBytes(Uint8Array.of(1, 2))
       .create();
-    expect(() => provider.bytes.generate({ length: 3 })).toThrow(
-      new RangeError("bytes.generate() asked for 3 bytes, the declared bytes hold 2"),
+    expect(() => provider.secureRandomness.generateBytes({ length: 3 })).toThrow(
+      new RangeError(
+        "secureRandomness.generateBytes() asked for 3 bytes, the declared bytes hold 2",
+      ),
     );
   });
 
   test("a later declaration replaces the earlier one", () => {
     const provider = createCryptographyProvider()
       .asArranged()
-      .withBytesSequence([Uint8Array.of(1)])
-      .withFixedBytes(Uint8Array.of(7))
+      .withRandomBytesSequence([Uint8Array.of(1)])
+      .withFixedRandomBytes(Uint8Array.of(7))
       .create();
-    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(7));
-    expect(provider.bytes.generate({ length: 1 })).toEqual(Uint8Array.of(7));
+    expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(7));
+    expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(7));
   });
 
   test("refuses bad declarations", () => {
     const builder = createCryptographyProvider().asArranged();
-    expect(() => builder.withFixedBytes("abc" as never)).toThrow(
+    expect(() => builder.withFixedRandomBytes("abc" as never)).toThrow(
       new TypeError("bytes must be a Uint8Array"),
     );
-    expect(() => builder.withBytesSequence(Uint8Array.of(1) as never)).toThrow(
-      new TypeError("bytes sequence must be an array"),
+    expect(() => builder.withRandomBytesSequence(Uint8Array.of(1) as never)).toThrow(
+      new TypeError("random bytes sequence must be an array"),
     );
-    expect(() => builder.withBytesSequence([Uint8Array.of(1), 2 as never])).toThrow(
-      new TypeError("bytes [1] must be a Uint8Array"),
+    expect(() => builder.withRandomBytesSequence([Uint8Array.of(1), 2 as never])).toThrow(
+      new TypeError("random bytes [1] must be a Uint8Array"),
     );
   });
 });
@@ -128,13 +133,14 @@ describe("bytes", () => {
 describe("Sequence end (whenExhausted)", () => {
   const one = Uint8Array.of(1);
   const two = Uint8Array.of(2);
-  const draw = (provider: { bytes: { generate(o: { length: number }): Uint8Array } }) =>
-    provider.bytes.generate({ length: 1 })[0];
+  const draw = (provider: {
+    secureRandomness: { generateBytes(o: { length: number }): Uint8Array };
+  }) => provider.secureRandomness.generateBytes({ length: 1 })[0];
 
   test('"cycle" starts again from the first value', () => {
     const provider = createCryptographyProvider()
       .asArranged()
-      .withBytesSequence([one, two], { whenExhausted: "cycle" })
+      .withRandomBytesSequence([one, two], { whenExhausted: "cycle" })
       .create();
     expect([
       draw(provider),
@@ -148,7 +154,7 @@ describe("Sequence end (whenExhausted)", () => {
   test('"repeatLast" keeps the last value', () => {
     const provider = createCryptographyProvider()
       .asArranged()
-      .withBytesSequence([one, two], { whenExhausted: "repeatLast" })
+      .withRandomBytesSequence([one, two], { whenExhausted: "repeatLast" })
       .create();
     expect([draw(provider), draw(provider), draw(provider), draw(provider)]).toEqual([1, 2, 2, 2]);
   });
@@ -157,18 +163,18 @@ describe("Sequence end (whenExhausted)", () => {
     for (const options of [undefined, {}, { whenExhausted: "throw" } as const]) {
       const provider = createCryptographyProvider()
         .asArranged()
-        .withBytesSequence([one], options)
+        .withRandomBytesSequence([one], options)
         .create();
       expect(draw(provider)).toBe(1);
-      expect(() => draw(provider)).toThrow(new RangeError(exhausted("bytes", 1)));
-      expect(() => draw(provider)).toThrow(new RangeError(exhausted("bytes", 1)));
+      expect(() => draw(provider)).toThrow(new RangeError(exhausted("random bytes", 1)));
+      expect(() => draw(provider)).toThrow(new RangeError(exhausted("random bytes", 1)));
     }
   });
 
   test("an empty Sequence throws on first use, or when declared to cycle or repeat", () => {
     const builder = createCryptographyProvider().asArranged();
-    expect(() => draw(builder.withBytesSequence([]).create())).toThrow(
-      new RangeError(exhausted("bytes", 0)),
+    expect(() => draw(builder.withRandomBytesSequence([]).create())).toThrow(
+      new RangeError(exhausted("random bytes", 0)),
     );
     expect(() => builder.withNonceSequence([], { whenExhausted: "cycle" })).toThrow(
       new RangeError('An empty nonce sequence can\'t use whenExhausted "cycle"'),
@@ -197,11 +203,11 @@ describe("Sequence end (whenExhausted)", () => {
 
   test("refuses bad options", () => {
     const builder = createCryptographyProvider().asArranged();
-    expect(() => builder.withBytesSequence([one], "cycle" as never)).toThrow(
-      new TypeError("bytes sequence options must be an object"),
+    expect(() => builder.withRandomBytesSequence([one], "cycle" as never)).toThrow(
+      new TypeError("random bytes sequence options must be an object"),
     );
-    expect(() => builder.withBytesSequence([one], null as never)).toThrow(
-      new TypeError("bytes sequence options must be an object"),
+    expect(() => builder.withRandomBytesSequence([one], null as never)).toThrow(
+      new TypeError("random bytes sequence options must be an object"),
     );
     expect(() =>
       builder.withEncryptionKeySequence([one], { whenExhausted: "loop" as never }),
@@ -214,7 +220,7 @@ describe("Sequence end (whenExhausted)", () => {
 
   test("asArranged() starts a fresh builder each time", () => {
     const start = createCryptographyProvider();
-    const first = start.asArranged().withFixedBytes(one).create();
+    const first = start.asArranged().withFixedRandomBytes(one).create();
     const second = start.asArranged().create();
     expect(draw(first)).toBe(1);
     expect(() => draw(second)).toThrow(TypeError);

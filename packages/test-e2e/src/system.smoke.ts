@@ -19,8 +19,8 @@ export const done: Promise<void> = scenario({
   ...Object.fromEntries(
     Object.entries(roundTrips(ecdsa)).map(([name, step]) => [`ECDSA ${name}`, step]),
   ),
-  "bytes, past one getRandomValues call": async () => {
-    const bytes = provider.bytes.generate({ length: 200_000 });
+  "secure random bytes, past one getRandomValues call": async () => {
+    const bytes = provider.secureRandomness.generateBytes({ length: 200_000 });
     check(bytes.length === 200_000, `${bytes.length} bytes, expected 200000`);
     check(
       bytes.subarray(150_000).some((byte) => byte !== 0),

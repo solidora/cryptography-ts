@@ -30,7 +30,7 @@ export interface ISequenceOptions {
  * Starts a deterministic cryptography provider, for tests: pick how its values are produced.
  */
 export interface IDeterministicCryptographyProviderBuilder {
-  /** You declare every bytes, nonce and key value the provider returns. */
+  /** You declare every random bytes, nonce and key value the provider returns. */
   asArranged(): IArrangedCryptographyProviderBuilder;
 }
 
@@ -43,10 +43,10 @@ export interface IDeterministicCryptographyProviderBuilder {
  * import and export always run the real algorithm.
  */
 export interface IArrangedCryptographyProviderBuilder {
-  /** Every `bytes.generate()` returns these bytes; the call's length must match. */
-  withFixedBytes(bytes: Uint8Array): IArrangedCryptographyProviderBuilder;
-  /** Each `bytes.generate()` returns the next bytes; the call's length must match. */
-  withBytesSequence(
+  /** Every `secureRandomness.generateBytes()` returns these bytes; the call's length must match. */
+  withFixedRandomBytes(bytes: Uint8Array): IArrangedCryptographyProviderBuilder;
+  /** Each `secureRandomness.generateBytes()` returns the next bytes; the call's length must match. */
+  withRandomBytesSequence(
     byteArrays: readonly Uint8Array[],
     options?: ISequenceOptions,
   ): IArrangedCryptographyProviderBuilder;
@@ -149,7 +149,7 @@ type ValueOf<K extends keyof Declarations> =
 
 /** What the deterministic builder declared, by role. */
 interface Declarations {
-  bytes?: Declared<Uint8Array>;
+  randomBytes?: Declared<Uint8Array>;
   nonce?: Declared<Uint8Array>;
   encryptionKey?: Declared<Uint8Array>;
   authenticationKey?: Declared<Uint8Array>;
@@ -213,16 +213,16 @@ function deterministicSources(
     if (algorithm === ecdsaP256SigningAlgorithm) scalars.set(key, scalarOf(source));
   };
   return {
-    bytes(length) {
+    randomBytes(length) {
       const bytes = declared(
-        declarations.bytes,
-        "bytes.generate()",
-        "withFixedBytes",
-        "withBytesSequence",
+        declarations.randomBytes,
+        "secureRandomness.generateBytes()",
+        "withFixedRandomBytes",
+        "withRandomBytesSequence",
       );
       if (bytes.length !== length) {
         throw new RangeError(
-          `bytes.generate() asked for ${length} bytes, the declared bytes hold ${bytes.length}`,
+          `secureRandomness.generateBytes() asked for ${length} bytes, the declared bytes hold ${bytes.length}`,
         );
       }
       return copy(bytes);
@@ -327,12 +327,12 @@ class ArrangedCryptographyProviderBuilder
     return this.#declare(role, name, values, assertSequenceEnd(options, name));
   }
 
-  withFixedBytes(bytes: Uint8Array): this {
-    return this.#declare("bytes", "bytes", [assertCopy(bytes, "bytes")], "repeatLast");
+  withFixedRandomBytes(bytes: Uint8Array): this {
+    return this.#declare("randomBytes", "random bytes", [assertCopy(bytes, "bytes")], "repeatLast");
   }
 
-  withBytesSequence(byteArrays: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("bytes", "bytes", byteArrays, options, assertCopy);
+  withRandomBytesSequence(byteArrays: readonly Uint8Array[], options?: ISequenceOptions): this {
+    return this.#declareSequence("randomBytes", "random bytes", byteArrays, options, assertCopy);
   }
 
   withFixedNonce(nonce: Uint8Array): this {

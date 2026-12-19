@@ -177,16 +177,19 @@ export interface ISigningAlgorithm {
   verify(publicKey: ICryptoKey, data: Uint8Array, signature: Uint8Array): Promise<boolean>;
 }
 
-// Roles: bytes --------------------------------------------------------------------------------
+// Roles: secure randomness ---------------------------------------------------------------------
 
 /** Draws secure random bytes, from the platform's CSPRNG only (never `Math.random`). */
-export interface ISecureByteGenerator {
+export interface ISecureRandomByteGenerator {
   /**
    * Draws `length` bytes, any length: drawn in 64 KiB chunks, WebCrypto's limit per call.
    * @throws {RangeError} If `length` is not a safe integer of at least 0.
    */
-  generate(options: { length: number }): Uint8Array;
+  generateBytes(options: { length: number }): Uint8Array;
 }
+
+/** The secure randomness group of a provider. */
+export interface ISecureRandomness extends ISecureRandomByteGenerator {}
 
 // Roles: hashing ------------------------------------------------------------------------------
 
@@ -430,8 +433,8 @@ export interface ISigning
 
 /** All roles, one group each. Inject the whole provider, a group, or a single role. */
 export interface ICryptographyProvider {
-  /** Secure random bytes. */
-  readonly bytes: ISecureByteGenerator;
+  /** Secure randomness. */
+  readonly secureRandomness: ISecureRandomness;
   /** Hashing. */
   readonly hashing: IHashing;
   /** Message authentication codes (HMAC). */

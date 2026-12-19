@@ -67,7 +67,7 @@ export function assertWebCrypto(): void {
 }
 
 const systemSources: ProviderSources = {
-  bytes: secureRandomBytes,
+  randomBytes: secureRandomBytes,
   nonce: (algorithm) => secureRandomBytes(algorithm.nonceBytes),
   encryptionKey: (algorithm, exportable) => algorithm.generateKey(exportable),
   authenticationKey: (algorithm, exportable) => algorithm.generateAuthenticationKey(exportable),
