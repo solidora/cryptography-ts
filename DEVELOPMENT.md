@@ -36,8 +36,6 @@ vp install
 Before pushing, run `vp run ready`. Commit scopes are the package folder names, e.g.
 `feat(core): ...`.
 
-`@solidora/cryptography` has zero runtime dependencies; don't add one without a strong reason.
-
 ## Cryptographic code
 
 Production operations always run the runtime's WebCrypto. The only cryptography implemented here

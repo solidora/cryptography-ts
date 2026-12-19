@@ -1,3 +1,10 @@
+import {
+  createSequenceReader,
+  declareSequence,
+  type ISequenceDeclaration,
+  type ISequenceOptions,
+  type ISequenceReader,
+} from "@solidora/core";
 import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
 import { scalarOfJwk, signRfc6979 } from "./ecdsa-p256-rfc6979.ts";
@@ -15,16 +22,6 @@ import type {
   SigningPrivateKeySource,
 } from "./types.ts";
 import { subtle } from "./webcrypto.ts";
-
-/** What a Sequence does once its values are used up: `"throw"` a `RangeError` (the default),
- * `"cycle"` back to its first value, or `"repeatLast"` value forever. */
-export type SequenceEnd = "throw" | "cycle" | "repeatLast";
-
-/** Options of a `with<Role>Sequence()` declaration. */
-export interface ISequenceOptions {
-  /** What happens once every value was used; `"throw"` by default, so nothing is reused by accident. */
-  readonly whenExhausted?: SequenceEnd;
-}
 
 /**
  * Starts a deterministic cryptography provider, for tests: pick how its values are produced.
@@ -97,89 +94,57 @@ export interface IArrangedCryptographyProviderBuilder {
   create(): ICryptographyProvider;
 }
 
-const sequenceEnds: readonly unknown[] = ["throw", "cycle", "repeatLast"] satisfies SequenceEnd[];
-
-function assertSequenceEnd(options: unknown, what: string): SequenceEnd {
-  if (options === undefined) return "throw";
-  if (typeof options !== "object" || options === null) {
-    throw new TypeError(`${what} sequence options must be an object`);
-  }
-  const { whenExhausted = "throw" } = options as ISequenceOptions;
-  if (!sequenceEnds.includes(whenExhausted)) {
-    throw new TypeError(
-      `The ${what} sequence option whenExhausted must be "throw", "cycle" or "repeatLast", not ${String(whenExhausted)}`,
-    );
-  }
-  return whenExhausted;
-}
-
-/** A declared Sequence; Fixed is a one-value Sequence that repeats its last value. */
-class Declared<T> {
-  readonly #name: string;
-  readonly #values: readonly T[];
-  readonly #end: SequenceEnd;
-  #index = 0;
-
-  constructor(name: string, values: readonly T[], end: SequenceEnd) {
-    if (values.length === 0 && end !== "throw") {
-      throw new RangeError(`An empty ${name} sequence can't use whenExhausted "${end}"`);
-    }
-    this.#name = name;
-    this.#values = values;
-    this.#end = end;
-  }
-
-  take(): T {
-    const count = this.#values.length;
-    if (this.#index >= count && this.#end === "throw") {
-      throw new RangeError(
-        `The ${this.#name} sequence has no value left after ${count} calls; ` +
-          'pass { whenExhausted: "cycle" } or { whenExhausted: "repeatLast" } to keep going',
-      );
-    }
-    const index = this.#index++;
-    if (index < count) return this.#values[index];
-    return this.#end === "cycle" ? this.#values[index % count] : this.#values[count - 1];
-  }
+/** What the deterministic builder declared, by role. */
+interface Declarations {
+  randomBytes?: ISequenceDeclaration<Uint8Array>;
+  nonce?: ISequenceDeclaration<Uint8Array>;
+  encryptionKey?: ISequenceDeclaration<Uint8Array>;
+  authenticationKey?: ISequenceDeclaration<Uint8Array>;
+  signingKeyPair?: ISequenceDeclaration<ITestSigningKeyPair>;
 }
 
 /** A role's declared value type. */
 type ValueOf<K extends keyof Declarations> =
-  NonNullable<Declarations[K]> extends Declared<infer T> ? T : never;
+  NonNullable<Declarations[K]> extends ISequenceDeclaration<infer T> ? T : never;
 
-/** What the deterministic builder declared, by role. */
-interface Declarations {
-  randomBytes?: Declared<Uint8Array>;
-  nonce?: Declared<Uint8Array>;
-  encryptionKey?: Declared<Uint8Array>;
-  authenticationKey?: Declared<Uint8Array>;
-  signingKeyPair?: Declared<ITestSigningKeyPair>;
+/** Each role's name in error texts, e.g. "The nonce sequence has no value left…". */
+const roleNames: { readonly [K in keyof Declarations]-?: string } = {
+  randomBytes: "random bytes",
+  nonce: "nonce",
+  encryptionKey: "encryption key",
+  authenticationKey: "authentication key",
+  signingKeyPair: "signing key pair",
+};
+
+/** One provider's readers, by role: each provider reads every declaration from its first value. */
+type Readers = { [K in keyof Declarations]?: ISequenceReader<ValueOf<K>> };
+
+function readersOf(declarations: Declarations): Readers {
+  const readers: Record<string, ISequenceReader<unknown>> = {};
+  for (const [role, declaration] of Object.entries(declarations)) {
+    readers[role] = createSequenceReader(
+      roleNames[role as keyof Declarations],
+      declaration as ISequenceDeclaration<unknown>,
+    );
+  }
+  return readers as Readers;
 }
 
 function declared<T>(
-  declaration: Declared<T> | undefined,
+  reader: ISequenceReader<T> | undefined,
   method: string,
   fixed: string,
   sequence: string,
 ): T {
-  if (declaration === undefined) {
+  if (reader === undefined) {
     throw new TypeError(
       `${method} needs a declared value: call ${fixed}() or ${sequence}() on the builder`,
     );
   }
-  return declaration.take();
+  return reader.readNext();
 }
 
 const copy = (bytes: Uint8Array): Uint8Array => new Uint8Array(bytes);
-
-function assertSequence<T>(
-  sequence: unknown,
-  what: string,
-  check: (value: unknown, what: string) => T,
-): T[] {
-  if (!Array.isArray(sequence)) throw new TypeError(`${what} sequence must be an array`);
-  return sequence.map((value, index) => check(value, `${what} [${index}]`));
-}
 
 function assertKeyPair(value: unknown, what: string): ITestSigningKeyPair {
   if (typeof value !== "object" || value === null) {
@@ -203,7 +168,7 @@ async function scalarOf(source: SigningPrivateKeySource): Promise<bigint> {
 }
 
 function deterministicSources(
-  declarations: Declarations,
+  readers: Readers,
   unsupported: ReadonlySet<unknown>,
 ): ProviderSources {
   // RFC 6979 needs the private scalar, which a non-exportable key hides: remember it for
@@ -215,7 +180,7 @@ function deterministicSources(
   return {
     randomBytes(length) {
       const bytes = declared(
-        declarations.randomBytes,
+        readers.randomBytes,
         "secureRandomness.generateBytes()",
         "withFixedRandomBytes",
         "withRandomBytesSequence",
@@ -229,7 +194,7 @@ function deterministicSources(
     },
     nonce(algorithm) {
       const nonce = declared(
-        declarations.nonce,
+        readers.nonce,
         "encryption.encrypt()",
         "withFixedNonce",
         "withNonceSequence",
@@ -243,7 +208,7 @@ function deterministicSources(
     },
     encryptionKey(algorithm, exportable) {
       const data = declared(
-        declarations.encryptionKey,
+        readers.encryptionKey,
         "encryption.generateKey()",
         "withFixedEncryptionKey",
         "withEncryptionKeySequence",
@@ -252,7 +217,7 @@ function deterministicSources(
     },
     authenticationKey(algorithm, exportable) {
       const data = declared(
-        declarations.authenticationKey,
+        readers.authenticationKey,
         "messageAuthentication.generateKey()",
         "withFixedAuthenticationKey",
         "withAuthenticationKeySequence",
@@ -261,7 +226,7 @@ function deterministicSources(
     },
     async signingKeyPair(algorithm, exportable) {
       const pair = declared(
-        declarations.signingKeyPair,
+        readers.signingKeyPair,
         "signing.generateKeyPair()",
         "withFixedSigningKeyPair",
         "withSigningKeyPairSequence",
@@ -303,98 +268,68 @@ class ArrangedCryptographyProviderBuilder
   #declarations: Declarations = {};
   #unsupported = new Set<unknown>();
 
-  #declare<K extends keyof Declarations>(
-    role: K,
-    name: string,
-    values: ValueOf<K>[],
-    end: SequenceEnd,
-  ): this {
-    this.#declarations[role] = new Declared(name, values, end) as Declarations[K];
+  /** Declares a Fixed value: a one-value Sequence that repeats it. */
+  #declareFixed<K extends keyof Declarations>(role: K, value: ValueOf<K>): this {
+    const declaration = declareSequence(roleNames[role], [value], { whenExhausted: "repeatLast" });
+    this.#declarations[role] = declaration as Declarations[K];
     return this;
   }
 
   #declareSequence<K extends keyof Declarations>(
     role: K,
-    name: string,
-    sequence: unknown,
-    options: unknown,
-    check: (
-      value: unknown,
-      what: string,
-    ) => NonNullable<Declarations[K]> extends Declared<infer T> ? T : never,
+    values: readonly unknown[],
+    options: ISequenceOptions | undefined,
+    check: (value: unknown, what: string) => ValueOf<K>,
   ): this {
-    const values = assertSequence(sequence, name, check);
-    return this.#declare(role, name, values, assertSequenceEnd(options, name));
+    const roleName = roleNames[role];
+    const { values: given, whenExhausted } = declareSequence(roleName, values, options);
+    const checked = given.map((value, index) => check(value, `${roleName} [${index}]`));
+    const declaration = declareSequence(roleName, checked, { whenExhausted });
+    this.#declarations[role] = declaration as Declarations[K];
+    return this;
   }
 
   withFixedRandomBytes(bytes: Uint8Array): this {
-    return this.#declare("randomBytes", "random bytes", [assertCopy(bytes, "bytes")], "repeatLast");
+    return this.#declareFixed("randomBytes", assertCopy(bytes, "bytes"));
   }
 
   withRandomBytesSequence(byteArrays: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("randomBytes", "random bytes", byteArrays, options, assertCopy);
+    return this.#declareSequence("randomBytes", byteArrays, options, assertCopy);
   }
 
   withFixedNonce(nonce: Uint8Array): this {
-    return this.#declare("nonce", "nonce", [assertCopy(nonce, "nonce")], "repeatLast");
+    return this.#declareFixed("nonce", assertCopy(nonce, "nonce"));
   }
 
   withNonceSequence(nonces: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("nonce", "nonce", nonces, options, assertCopy);
+    return this.#declareSequence("nonce", nonces, options, assertCopy);
   }
 
   withFixedEncryptionKey(key: Uint8Array): this {
-    return this.#declare(
-      "encryptionKey",
-      "encryption key",
-      [assertCopy(key, "encryption key")],
-      "repeatLast",
-    );
+    return this.#declareFixed("encryptionKey", assertCopy(key, "encryption key"));
   }
 
   withEncryptionKeySequence(keys: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence("encryptionKey", "encryption key", keys, options, assertCopy);
+    return this.#declareSequence("encryptionKey", keys, options, assertCopy);
   }
 
   withFixedAuthenticationKey(key: Uint8Array): this {
-    return this.#declare(
-      "authenticationKey",
-      "authentication key",
-      [assertCopy(key, "authentication key")],
-      "repeatLast",
-    );
+    return this.#declareFixed("authenticationKey", assertCopy(key, "authentication key"));
   }
 
   withAuthenticationKeySequence(keys: readonly Uint8Array[], options?: ISequenceOptions): this {
-    return this.#declareSequence(
-      "authenticationKey",
-      "authentication key",
-      keys,
-      options,
-      assertCopy,
-    );
+    return this.#declareSequence("authenticationKey", keys, options, assertCopy);
   }
 
   withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): this {
-    return this.#declare(
-      "signingKeyPair",
-      "signing key pair",
-      [assertKeyPair(keyPair, "signing key pair")],
-      "repeatLast",
-    );
+    return this.#declareFixed("signingKeyPair", assertKeyPair(keyPair, "signing key pair"));
   }
 
   withSigningKeyPairSequence(
     keyPairs: readonly ITestSigningKeyPair[],
     options?: ISequenceOptions,
   ): this {
-    return this.#declareSequence(
-      "signingKeyPair",
-      "signing key pair",
-      keyPairs,
-      options,
-      assertKeyPair,
-    );
+    return this.#declareSequence("signingKeyPair", keyPairs, options, assertKeyPair);
   }
 
   withUnsupportedAlgorithms(
@@ -410,7 +345,7 @@ class ArrangedCryptographyProviderBuilder
     assertWebCrypto();
     return new CryptographyProvider(
       { ...this.configuration },
-      deterministicSources({ ...this.#declarations }, new Set(this.#unsupported)),
+      deterministicSources(readersOf(this.#declarations), new Set(this.#unsupported)),
     );
   }
 }

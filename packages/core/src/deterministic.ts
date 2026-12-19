@@ -18,9 +18,8 @@ export { createDeterministicCryptographyProvider as createCryptographyProvider }
 export type {
   IArrangedCryptographyProviderBuilder,
   IDeterministicCryptographyProviderBuilder,
-  ISequenceOptions,
-  SequenceEnd,
 } from "./deterministic-builder.ts";
+export type { ISequenceOptions, SequenceExhaustionBehavior } from "@solidora/core";
 export { testSigningKeyPairs } from "./test-key-pairs.ts";
 export type { ITestSigningKeyPair, ITestSigningKeyPairs } from "./test-key-pairs.ts";
 export type * from "./types.ts";

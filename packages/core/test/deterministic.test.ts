@@ -94,6 +94,17 @@ describe("secureRandomness", () => {
     );
   });
 
+  test("each created provider reads its Sequences from the first value", () => {
+    const builder = createCryptographyProvider()
+      .asArranged()
+      .withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)]);
+    const first = builder.create();
+    expect(first.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
+    const second = builder.create();
+    expect(second.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
+    expect(first.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(2));
+  });
+
   test("the requested length must match the declared bytes", () => {
     const provider = createCryptographyProvider()
       .asArranged()
@@ -122,7 +133,7 @@ describe("secureRandomness", () => {
       new TypeError("bytes must be a Uint8Array"),
     );
     expect(() => builder.withRandomBytesSequence(Uint8Array.of(1) as never)).toThrow(
-      new TypeError("random bytes sequence must be an array"),
+      new TypeError("The random bytes sequence must be an array"),
     );
     expect(() => builder.withRandomBytesSequence([Uint8Array.of(1), 2 as never])).toThrow(
       new TypeError("random bytes [1] must be a Uint8Array"),
@@ -204,10 +215,10 @@ describe("Sequence end (whenExhausted)", () => {
   test("refuses bad options", () => {
     const builder = createCryptographyProvider().asArranged();
     expect(() => builder.withRandomBytesSequence([one], "cycle" as never)).toThrow(
-      new TypeError("random bytes sequence options must be an object"),
+      new TypeError("The random bytes sequence options must be an object"),
     );
     expect(() => builder.withRandomBytesSequence([one], null as never)).toThrow(
-      new TypeError("random bytes sequence options must be an object"),
+      new TypeError("The random bytes sequence options must be an object"),
     );
     expect(() =>
       builder.withEncryptionKeySequence([one], { whenExhausted: "loop" as never }),

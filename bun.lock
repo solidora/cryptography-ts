@@ -17,6 +17,9 @@
     "packages/core": {
       "name": "@solidora/cryptography",
       "version": "0.1.0",
+      "dependencies": {
+        "@solidora/core": "^0.1.1",
+      },
     },
     "packages/test-e2e": {
       "name": "@solidora/cryptography-test-e2e",
@@ -153,6 +156,8 @@
     "@oxlint/plugins": ["@oxlint/plugins@1.98.0", "", {}, "sha512-yOZ4Fq7szYty3KwAYADr66WhT27kwK41U26WgV08pWkp27WZFtdjuwJSzzgp5bTmSQe/q9DA1MU0W+j+KbXtZw=="],
 
     "@polka/url": ["@polka/url@1.0.0-next.29", "", {}, "sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww=="],
+
+    "@solidora/core": ["@solidora/core@0.1.1", "", {}, "sha512-16k2abScRTK3kdCGYPrkFVbMx2AK/JghP+ltGuwdAmlzNsueUBYCwQteHob/BykSrMy6Bg3v1EQvc9kAC+Jh1Q=="],
 
     "@solidora/cryptography": ["@solidora/cryptography@workspace:packages/core"],
 
