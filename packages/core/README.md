@@ -4,6 +4,15 @@
 [![jsr](https://img.shields.io/jsr/v/@solidora/cryptography?cacheSeconds=43200)](https://jsr.io/@solidora/cryptography)
 [![license](https://img.shields.io/npm/l/@solidora/cryptography?cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/LICENSE)
 
+<p align="center">
+  <a href="https://solidora.github.io">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://solidora.github.io/solidora-mark-dark.svg">
+      <img alt="Solidora" src="https://solidora.github.io/solidora-mark-light.svg" height="128">
+    </picture>
+  </a>
+</p>
+
 `@solidora/cryptography` makes cryptography an injectable dependency. Code that hashes, authenticates, encrypts or signs receives a provider instead of calling `crypto.subtle` directly. WebCrypto in production. Deterministic in tests: declared keys and nonces, reproducible signatures.
 
 Zero runtime dependencies, ESM and CommonJS, tree-shakable, for Node, browsers, Deno, Bun and Workers.
