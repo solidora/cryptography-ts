@@ -10,8 +10,19 @@ updates:
     versioning-strategy: "increase-if-necessary"
     schedule:
       interval: "weekly"
+    # Explicit, so Dependabot doesn't guess the style from the history (a short one makes it
+    # write "build(deps): Bump", which commitlint rejects).
+    commit-message:
+      prefix: "chore"
+      prefix-development: "chore"
+      include: "scope"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    # Explicit, so Dependabot doesn't guess the style from the history (a short one makes it
+    # write "build(deps): Bump", which commitlint rejects).
+    commit-message:
+      prefix: "chore"
+      include: "scope"
