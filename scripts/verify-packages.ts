@@ -27,7 +27,7 @@
 //   6. once released, the manifest version and the package.json and
 //      deno.json versions agree;
 //   7. a publishable package isn't marked private;
-//   8. no publishable package declares runtime dependencies;
+//   8. a publishable package declares no runtime dependency but @solidora/core;
 //   9. each package's LICENSE is byte-identical to the repository's.
 //
 // Needs `vp run build` to have run first.
@@ -183,19 +183,24 @@ function checkReleaseMetadata(
   }
 }
 
+/** The only runtime dependency a published package may declare. */
+const ALLOWED_DEPENDENCY = "@solidora/core";
+
 /**
- * A published package installs nothing of its own, so no dependency of this repository
- * reaches a consumer. The report-only `bun audit` in CI rests on it.
+ * A published package installs at most @solidora/core, so no third-party dependency of this
+ * repository reaches a consumer. The report-only `bun audit` in CI rests on it.
  */
-function checkNoRuntimeDependencies(pkg: PackageJson): void {
-  for (const field of ["dependencies", "optionalDependencies"] as const) {
-    const declared = Object.keys(pkg[field] ?? {});
-    if (declared.length > 0) {
-      fail(
-        pkg.name,
-        `declares ${field} (${declared.join(", ")}) - a published package has zero runtime dependencies`,
-      );
-    }
+function checkRuntimeDependencies(pkg: PackageJson): void {
+  const optional = Object.keys(pkg.optionalDependencies ?? {});
+  if (optional.length > 0) {
+    fail(pkg.name, `declares optionalDependencies (${optional.join(", ")}) - none are allowed`);
+  }
+  const others = Object.keys(pkg.dependencies ?? {}).filter((name) => name !== ALLOWED_DEPENDENCY);
+  if (others.length > 0) {
+    fail(
+      pkg.name,
+      `declares dependencies (${others.join(", ")}) - only ${ALLOWED_DEPENDENCY} is allowed`,
+    );
   }
 }
 
@@ -388,7 +393,7 @@ function main(): void {
       pkgs.push(pkg);
 
       checkReleaseMetadata(dir, pkg, manifest);
-      checkNoRuntimeDependencies(pkg);
+      checkRuntimeDependencies(pkg);
       checkLicense(absolute, pkg, rootLicense);
 
       if (!existsSync(join(absolute, "dist"))) {

@@ -7,12 +7,11 @@
 [![Node.js >=20.4](https://img.shields.io/badge/node-%3E%3D20.4-blue?logo=node.js&logoColor=white&cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/packages/core/package.json)
 [![Deno >=1.43](https://img.shields.io/badge/deno-%3E%3D1.43-blue?logo=deno&logoColor=white&cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/packages/core/package.json)
 [![Bun >=1.1.27](https://img.shields.io/badge/bun-%3E%3D1.1.27-blue?logo=bun&logoColor=white&cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/packages/core/package.json)
-[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?cacheSeconds=43200)](https://www.npmjs.com/package/@solidora/cryptography?activeTab=dependencies)
 [![license](https://img.shields.io/npm/l/@solidora/cryptography?cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/LICENSE)
 
 `@solidora/cryptography` makes cryptography an injectable dependency. Code that hashes, authenticates, encrypts or signs receives a provider instead of calling `crypto.subtle` directly. WebCrypto in production. Deterministic in tests: declared keys and nonces, reproducible signatures.
 
-Zero runtime dependencies, ESM and CommonJS, tree-shakable, for Node, browsers, Deno, Bun and Workers.
+ESM and CommonJS, tree-shakable, for Node, browsers, Deno, Bun and Workers.
 
 **`@solidora/cryptography` is still in a PRE-MAJOR version and subject to BREAKING CHANGES; use it with caution!**
 
