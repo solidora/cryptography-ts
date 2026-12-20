@@ -271,7 +271,7 @@ describe("encryption", () => {
       key: await provider.encryption.generateKey(),
       data: "x",
     });
-    const system = createSystem().create();
+    const system = createSystem().asNative().create();
     const systemKey = await system.encryption.importKey({ format: "raw", data: key });
     expect(await system.encryption.decrypt({ key: systemKey, encrypted })).toEqual(
       Uint8Array.of(0x78),
@@ -409,7 +409,10 @@ describe("signing", () => {
     }
 
     // From elsewhere: only an exportable key shows its material.
-    const system = createSystem().withSigningAlgorithm(ecdsaP256SigningAlgorithm).create();
+    const system = createSystem()
+      .asNative()
+      .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
+      .create();
     const foreign = await system.signing.importPrivateKey({
       format: "pkcs8",
       data: pair!.privateKey,

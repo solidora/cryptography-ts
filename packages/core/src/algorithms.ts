@@ -114,6 +114,7 @@ const aesParameters = ({ nonce, additionalData }: ICipherInput) => ({
 export const aesGcm256EncryptionAlgorithm: IEncryptionAlgorithm = {
   name: "AES-256-GCM",
   nonceBytes: 12,
+  keyBytes: AES_256_GCM_KEY_BYTES,
   isSupported: supportProbe(() =>
     subtle().importKey("raw", new Uint8Array(AES_256_GCM_KEY_BYTES), aesGcm, false, ["encrypt"]),
   ),

@@ -13,27 +13,34 @@ import type {
   IBestEffort,
   ICryptographyProvider,
   IEncryptionAlgorithm,
+  INativeCryptographyProvider,
   IHashAlgorithm,
   ISigningAlgorithm,
 } from "./types.ts";
 import { hasWebCrypto } from "./webcrypto.ts";
 
-/** Builds a system cryptography provider. */
+/** Starts a cryptography provider: pick its mode. */
 export interface ICryptographyProviderBuilder {
+  /** Real randomness and keys from the runtime's WebCrypto. */
+  asNative(): INativeCryptographyProviderBuilder;
+}
+
+/** Builds a native cryptography provider. */
+export interface INativeCryptographyProviderBuilder {
   /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
-  withHashAlgorithm(algorithm: IHashAlgorithm): ICryptographyProviderBuilder;
+  withHashAlgorithm(algorithm: IHashAlgorithm): INativeCryptographyProviderBuilder;
   /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
-  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): ICryptographyProviderBuilder;
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): INativeCryptographyProviderBuilder;
   /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
-  withSigningAlgorithm(algorithm: ISigningAlgorithm): ICryptographyProviderBuilder;
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): INativeCryptographyProviderBuilder;
   /** Sets fallbacks, tried in order when the runtime lacks the configured algorithm. None by default. */
-  withBestEffort(bestEffort: IBestEffort): ICryptographyProviderBuilder;
+  withBestEffort(bestEffort: IBestEffort): INativeCryptographyProviderBuilder;
   /**
    * Builds the provider. Algorithm support is resolved later, on first use or on
    * `assertUsable()`.
    * @throws {TypeError} If the runtime has no `crypto.subtle` and `crypto.getRandomValues`.
    */
-  create(): ICryptographyProvider;
+  create(): INativeCryptographyProvider;
 }
 
 /** The configuration every builder starts from. */
@@ -77,8 +84,17 @@ const systemSources: ProviderSources = {
   isSupported: (algorithm) => algorithm.isSupported(),
 };
 
-/** The algorithm settings both builders share; each adds its own `create()`. */
-export abstract class AlgorithmsBuilder implements ICryptographyProviderBuilder {
+/** The algorithm settings every builder offers, whatever its mode. */
+interface IAlgorithmSettings {
+  withHashAlgorithm(algorithm: IHashAlgorithm): this;
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): this;
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): this;
+  withBestEffort(bestEffort: IBestEffort): this;
+  create(): ICryptographyProvider;
+}
+
+/** The algorithm settings every builder shares; each adds its own `create()`. */
+export abstract class AlgorithmsBuilder implements IAlgorithmSettings {
   protected readonly configuration: ProviderConfiguration = defaultConfiguration();
 
   withHashAlgorithm(algorithm: IHashAlgorithm): this {
@@ -104,17 +120,23 @@ export abstract class AlgorithmsBuilder implements ICryptographyProviderBuilder 
   abstract create(): ICryptographyProvider;
 }
 
-class SystemCryptographyProviderBuilder extends AlgorithmsBuilder {
-  create(): ICryptographyProvider {
+class NativeCryptographyProviderBuilder
+  extends AlgorithmsBuilder
+  implements INativeCryptographyProviderBuilder
+{
+  create(): INativeCryptographyProvider {
     assertWebCrypto();
-    return new CryptographyProvider({ ...this.configuration }, systemSources);
+    const provider = new CryptographyProvider({ ...this.configuration }, systemSources);
+    // The mark that tells real secure bytes apart: set here only, never on a deterministic provider.
+    Object.defineProperty(provider.secureRandomness, "solidora.secureSource", { value: true });
+    return provider as unknown as INativeCryptographyProvider;
   }
 }
 
 /**
- * Starts building a system cryptography provider: real randomness and keys from WebCrypto.
- * Defaults: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519.
+ * Starts building a cryptography provider: `asNative()` for real randomness and keys from
+ * WebCrypto. Defaults: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519.
  */
 export function createCryptographyProvider(): ICryptographyProviderBuilder {
-  return new SystemCryptographyProviderBuilder();
+  return { asNative: () => new NativeCryptographyProviderBuilder() };
 }
