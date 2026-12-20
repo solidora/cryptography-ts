@@ -14,5 +14,8 @@ export {
 } from "./algorithms.ts";
 export { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
 export { createCryptographyProvider } from "./system-builder.ts";
-export type { ICryptographyProviderBuilder } from "./system-builder.ts";
+export type {
+  ICryptographyProviderBuilder,
+  INativeCryptographyProviderBuilder,
+} from "./system-builder.ts";
 export type * from "./types.ts";

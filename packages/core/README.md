@@ -66,7 +66,7 @@ async function protect(cryptography: ICryptographyProvider, message: string) {
   };
 }
 
-const result = await protect(createCryptographyProvider().create(), "hello");
+const result = await protect(createCryptographyProvider().asNative().create(), "hello");
 ```
 
 In tests, a deterministic provider declares the bytes, keys and nonce, so every output is the same on every run:
@@ -92,7 +92,7 @@ expect(await protect(deterministic(), "hello")).toEqual(await protect(determinis
 
 ## API
 
-The provider is grouped by role: `secureRandomness`, `hashing`, `messageAuthentication`, `encryption` and `signing`. Every method takes one options object. Each action also has its own interface (`ISecureRandomByteGenerator`, `IHasher`, `IEncrypter`, `IDecrypter`, `ISigner`, `ISignatureVerifier`, …), so code asks for only what it uses: a service that only verifies signatures can never sign. Inputs are a `Uint8Array` or a string, encoded as UTF-8 with no normalization; a string holding a lone surrogate is a `TypeError`.
+`createCryptographyProvider().asNative()` builds a provider on the runtime's WebCrypto. The provider is grouped by role: `secureRandomness`, `hashing`, `messageAuthentication`, `encryption` and `signing`. Every method takes one options object. Each action also has its own interface (`ISecureRandomByteGenerator`, `IHasher`, `IEncrypter`, `IDecrypter`, `ISigner`, `ISignatureVerifier`, …), so code asks for only what it uses: a service that only verifies signatures can never sign. Inputs are a `Uint8Array` or a string, encoded as UTF-8 with no normalization; a string holding a lone surrogate is a `TypeError`.
 
 | Group                   | Methods                                                                                                           | Default          |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -103,6 +103,8 @@ The provider is grouped by role: `secureRandomness`, `hashing`, `messageAuthenti
 | `signing`               | `sign`, `verify`, `generateKeyPair`, `importPublicKey`, `importPrivateKey`, `exportPublicKey`, `exportPrivateKey` | Ed25519          |
 
 `secureRandomness.generateBytes` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
+
+`asNative().create()` returns an `INativeCryptographyProvider`: its `secureRandomness` is also an `ISecureRandomSource`, marked with a read-only `"solidora.secureSource": true` that no deterministic provider carries. Take an `ISecureRandomSource` where only real secure bytes may come in; take an `ICryptographyProvider` everywhere else, so tests can pass a deterministic one.
 
 ### Encryption
 
@@ -133,6 +135,7 @@ import {
 } from "@solidora/cryptography";
 
 const cryptography = createCryptographyProvider()
+  .asNative()
   .withHashAlgorithm(sha512HashAlgorithm) // also HMAC-SHA-512
   .withSigningAlgorithm(ecdsaP256SigningAlgorithm) // JWT ES256
   .create();
@@ -146,6 +149,7 @@ Support is checked once, on first use, or upfront with `await cryptography.asser
 
 ```ts
 const cryptography = createCryptographyProvider()
+  .asNative()
   .withBestEffort({ signing: [ecdsaP256SigningAlgorithm] })
   .create();
 await cryptography.assertUsable();
@@ -156,7 +160,11 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 
 ## Deterministic providers
 
-`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness with declared values. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Start with `asArranged()`, then declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the builder methods. The algorithm settings (`withHashAlgorithm`, `withBestEffort`, …) come after `asArranged()` too.
+`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged()` to declare each value, or `asDrivenBy({ randomBytes })` to derive them all from a byte source. The algorithm settings (`withHashAlgorithm`, `withBestEffort`, …) come after the mode.
+
+### Arranged
+
+Declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the builder methods.
 
 | Declares                                 | Fixed                        | Sequence                        |
 | ---------------------------------------- | ---------------------------- | ------------------------------- |
@@ -190,6 +198,30 @@ const cryptography = createCryptographyProvider()
 const { privateKey } = await cryptography.signing.generateKeyPair();
 await cryptography.signing.sign({ privateKey, data: "" }); // the same 64 bytes on every run
 ```
+
+### Driven
+
+`asDrivenBy({ randomBytes })` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order:
+
+| Value                                    | Drawn                                                         |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| `secureRandomness.generateBytes` results | the bytes asked for                                           |
+| encryption nonces                        | `nonceBytes` (12 for AES-256-GCM)                             |
+| encryption keys                          | `keyBytes` (32 for AES-256-GCM)                               |
+| authentication keys                      | `authenticationKeyBits / 8` (64 for SHA-256, 128 for SHA-512) |
+| Ed25519 key pairs                        | 32 bytes, the seed                                            |
+| ECDSA P-256 key pairs                    | 32 bytes, read big-endian, again until it is a valid scalar   |
+
+The same source output gives the same keys and outputs in every solidora language. Other signing algorithms can't be derived: `generateKeyPair()` throws a `TypeError`.
+
+```ts
+const cryptography = createCryptographyProvider()
+  .asDrivenBy({ randomBytes: { generateBytes: ({ length }) => mySeededBytes(length) } })
+  .create();
+const key = await cryptography.encryption.generateKey(); // the same key on every run
+```
+
+### Both modes
 
 Ed25519 signatures are deterministic by design. ECDSA signatures follow RFC 6979, so they are reproducible too. `testSigningKeyPairs` holds three ready-made key pairs per algorithm, the same in every solidora language; they are public and protect nothing.
 

@@ -5,6 +5,8 @@ import {
   type EncryptionKey,
   type Exportable,
   type ICryptographyProvider,
+  type INativeCryptographyProvider,
+  type ISecureRandomSource,
   type IDecrypter,
   type IEncrypted,
   type IEncrypter,
@@ -20,16 +22,18 @@ import { createCryptographyProvider, testSigningKeyPairs } from "../src/determin
 
 // These tests run in the type checker (`vp check`): each @ts-expect-error must stay an error.
 
-test("both builders create the same provider type", () => {
-  expectTypeOf(createSystem().create()).toEqualTypeOf<ICryptographyProvider>();
+test("the native builder creates a native provider, deterministic ones a plain provider", () => {
+  expectTypeOf(createSystem().asNative().create()).toEqualTypeOf<INativeCryptographyProvider>();
   expectTypeOf(
     createCryptographyProvider().asArranged().create(),
   ).toEqualTypeOf<ICryptographyProvider>();
-  expectTypeOf(createSystem().create().signing.algorithm).toEqualTypeOf<ISigningAlgorithm>();
+  expectTypeOf(
+    createSystem().asNative().create().signing.algorithm,
+  ).toEqualTypeOf<ISigningAlgorithm>();
 });
 
 test("keys of one role cannot be used for another", async () => {
-  const provider = createSystem().create();
+  const provider = createSystem().asNative().create();
   const encryptionKey = await provider.encryption.generateKey();
   const authenticationKey = await provider.messageAuthentication.generateKey();
   const { privateKey, publicKey } = await provider.signing.generateKeyPair();
@@ -53,7 +57,7 @@ test("keys of one role cannot be used for another", async () => {
 });
 
 test("only keys made exportable can be exported", async () => {
-  const provider = createSystem().create();
+  const provider = createSystem().asNative().create();
   const hidden = await provider.encryption.generateKey();
   const shown = await provider.encryption.generateKey({ exportable: true });
   expectTypeOf(shown).toEqualTypeOf<Exportable<EncryptionKey>>();
@@ -84,7 +88,7 @@ test("only keys made exportable can be exported", async () => {
 });
 
 test("a single role can be injected", () => {
-  const provider = createSystem().create();
+  const provider = createSystem().asNative().create();
   const hasher: IHasher = provider.hashing;
   const encrypter: IEncrypter = provider.encryption;
   const decrypter: IDecrypter = provider.encryption;
@@ -97,7 +101,7 @@ test("a single role can be injected", () => {
 });
 
 test("inputs are bytes or strings", async () => {
-  const provider = createSystem().create();
+  const provider = createSystem().asNative().create();
   await provider.hashing.hash({ data: "text" });
   await provider.hashing.hash({ data: new Uint8Array() });
   // @ts-expect-error numbers are not data
@@ -107,4 +111,26 @@ test("inputs are bytes or strings", async () => {
 test("test key pairs are readonly lists", () => {
   // @ts-expect-error the list is readonly
   expect(() => testSigningKeyPairs.ed25519.push(testSigningKeyPairs.ed25519[0]!)).not.toThrow();
+});
+
+test("only a native provider's secure randomness is a marked secure source", () => {
+  const native = createSystem().asNative().create();
+  expectTypeOf(native).toEqualTypeOf<INativeCryptographyProvider>();
+  expectTypeOf(native).toMatchTypeOf<ICryptographyProvider>();
+  expectTypeOf(native.secureRandomness).toMatchTypeOf<ISecureRandomSource>();
+  const arranged = createCryptographyProvider().asArranged().create();
+  expectTypeOf(arranged.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
+  const driven = createCryptographyProvider()
+    .asDrivenBy({ randomBytes: native.secureRandomness })
+    .create();
+  expectTypeOf(driven.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
+
+  expect(native.secureRandomness["solidora.secureSource"]).toBe(true);
+  expect(Object.keys(native.secureRandomness)).toEqual(["generateBytes"]);
+  expect(() => {
+    (native.secureRandomness as { "solidora.secureSource": boolean })["solidora.secureSource"] =
+      false;
+  }).toThrow(TypeError);
+  expect("solidora.secureSource" in arranged.secureRandomness).toBe(false);
+  expect("solidora.secureSource" in driven.secureRandomness).toBe(false);
 });

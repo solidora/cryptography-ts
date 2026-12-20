@@ -7,8 +7,11 @@ import {
 } from "@solidora/cryptography";
 import { check, checkRejects, roundTrips, scenario } from "./scenario.ts";
 
-const provider = createCryptographyProvider().create();
-const ecdsa = createCryptographyProvider().withSigningAlgorithm(ecdsaP256SigningAlgorithm).create();
+const provider = createCryptographyProvider().asNative().create();
+const ecdsa = createCryptographyProvider()
+  .asNative()
+  .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
+  .create();
 
 export const done: Promise<void> = scenario({
   assertUsable: async () => {

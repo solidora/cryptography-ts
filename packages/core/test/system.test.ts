@@ -30,8 +30,12 @@ const fakeKey = (type: string, usages: string[]) =>
   ({ type, usages, extractable: true, algorithm: { name: "fake" } }) as never;
 
 describe("createCryptographyProvider (system)", () => {
+  test("starts with a mode: asNative() only", () => {
+    expect(Object.keys(createCryptographyProvider())).toEqual(["asNative"]);
+  });
+
   test("defaults to SHA-256, AES-256-GCM and Ed25519", () => {
-    const provider = createCryptographyProvider().create();
+    const provider = createCryptographyProvider().asNative().create();
     expect(provider.hashing.algorithm).toBe(sha256HashAlgorithm);
     expect(provider.messageAuthentication.algorithm).toBe(sha256HashAlgorithm);
     expect(provider.encryption.algorithm).toBe(aesGcm256EncryptionAlgorithm);
@@ -40,6 +44,7 @@ describe("createCryptographyProvider (system)", () => {
 
   test("takes other algorithms", () => {
     const provider = createCryptographyProvider()
+      .asNative()
       .withHashAlgorithm(sha512HashAlgorithm)
       .withEncryptionAlgorithm(aesGcm256EncryptionAlgorithm)
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
@@ -49,7 +54,7 @@ describe("createCryptographyProvider (system)", () => {
   });
 
   test("each create() builds an independent provider", () => {
-    const builder = createCryptographyProvider();
+    const builder = createCryptographyProvider().asNative();
     const first = builder.create();
     builder.withHashAlgorithm(sha384HashAlgorithm);
     expect(first.hashing.algorithm).toBe(sha256HashAlgorithm);
@@ -58,14 +63,14 @@ describe("createCryptographyProvider (system)", () => {
 
   test("throws a TypeError on a runtime without WebCrypto", () => {
     vi.stubGlobal("crypto", undefined);
-    expect(() => createCryptographyProvider().create()).toThrow(
+    expect(() => createCryptographyProvider().asNative().create()).toThrow(
       new TypeError("This runtime has no WebCrypto (crypto.subtle and crypto.getRandomValues)"),
     );
   });
 });
 
 describe("secureRandomness", () => {
-  const { secureRandomness } = createCryptographyProvider().create();
+  const { secureRandomness } = createCryptographyProvider().asNative().create();
 
   test("generates the requested number of bytes", () => {
     expect(secureRandomness.generateBytes({ length: 0 })).toHaveLength(0);
@@ -84,7 +89,7 @@ describe("secureRandomness", () => {
 });
 
 describe("hashing", () => {
-  const { hashing } = createCryptographyProvider().create();
+  const { hashing } = createCryptographyProvider().asNative().create();
 
   test("hashes bytes and strings alike", async () => {
     const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -102,7 +107,7 @@ describe("hashing", () => {
 });
 
 describe("messageAuthentication", () => {
-  const { messageAuthentication: mac } = createCryptographyProvider().create();
+  const { messageAuthentication: mac } = createCryptographyProvider().asNative().create();
 
   test("creates and verifies codes", async () => {
     const key = await mac.generateKey();
@@ -199,6 +204,7 @@ describe("messageAuthentication", () => {
     [sha512HashAlgorithm, 128, 64, "HS512"],
   ])("follows %o: %d-byte keys, %d-byte codes", async (algorithm, keyBytes, codeBytes, alg) => {
     const { messageAuthentication } = createCryptographyProvider()
+      .asNative()
       .withHashAlgorithm(algorithm)
       .create();
     const key = await messageAuthentication.generateKey({ exportable: true });
@@ -209,7 +215,7 @@ describe("messageAuthentication", () => {
 });
 
 describe("encryption", () => {
-  const { encryption } = createCryptographyProvider().create();
+  const { encryption } = createCryptographyProvider().asNative().create();
 
   test("encrypts under a fresh 12-byte nonce, and decrypts", async () => {
     const key = await encryption.generateKey();
@@ -318,7 +324,10 @@ describe.each([
   ["Ed25519", ed25519SigningAlgorithm, 32, "OKP", "Ed25519"],
   ["ECDSA P-256", ecdsaP256SigningAlgorithm, 65, "EC", "ES256"],
 ])("signing with %s", (_, algorithm, publicKeyBytes, kty, alg) => {
-  const { signing } = createCryptographyProvider().withSigningAlgorithm(algorithm).create();
+  const { signing } = createCryptographyProvider()
+    .asNative()
+    .withSigningAlgorithm(algorithm)
+    .create();
 
   test("signs and verifies", async () => {
     const { privateKey, publicKey } = await signing.generateKeyPair();
@@ -414,7 +423,7 @@ describe.each([
 });
 
 describe("Ed25519 JWKs", () => {
-  const { signing } = createCryptographyProvider().create();
+  const { signing } = createCryptographyProvider().asNative().create();
 
   test.each(["Ed25519", "EdDSA", undefined])("accepts alg %s on import", async (alg) => {
     const { publicKey } = await signing.generateKeyPair();
@@ -451,7 +460,7 @@ describe("Ed25519 JWKs", () => {
 });
 
 describe("key checks", () => {
-  const { signing } = createCryptographyProvider().create();
+  const { signing } = createCryptographyProvider().asNative().create();
   const message = "privateKey must be a private key allowed to sign";
 
   test.each([
@@ -471,7 +480,7 @@ describe("algorithm resolution", () => {
   const missing = unsupported(ed25519SigningAlgorithm, "Missing");
 
   test("a strict provider throws UnsupportedAlgorithmError on first use", async () => {
-    const provider = createCryptographyProvider().withSigningAlgorithm(missing).create();
+    const provider = createCryptographyProvider().asNative().withSigningAlgorithm(missing).create();
     expect(provider.signing.algorithm).toBe(missing);
     const error = await provider.signing.generateKeyPair().catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(UnsupportedAlgorithmError);
@@ -485,6 +494,7 @@ describe("algorithm resolution", () => {
 
   test("falls back to the first supported algorithm", async () => {
     const provider = createCryptographyProvider()
+      .asNative()
       .withSigningAlgorithm(missing)
       .withBestEffort({
         signing: [unsupported(ed25519SigningAlgorithm, "Also missing"), ecdsaP256SigningAlgorithm],
@@ -503,6 +513,7 @@ describe("algorithm resolution", () => {
 
   test("names the fallbacks when none is supported", async () => {
     const provider = createCryptographyProvider()
+      .asNative()
       .withSigningAlgorithm(missing)
       .withBestEffort({ signing: [unsupported(ed25519SigningAlgorithm, "Other")] })
       .create();
@@ -515,7 +526,7 @@ describe("algorithm resolution", () => {
     let supported = false;
     const isSupported = vi.fn(async () => supported);
     const flaky: ISigningAlgorithm = { ...ed25519SigningAlgorithm, isSupported };
-    const provider = createCryptographyProvider().withSigningAlgorithm(flaky).create();
+    const provider = createCryptographyProvider().asNative().withSigningAlgorithm(flaky).create();
     await expect(provider.assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
     supported = true;
     await provider.assertUsable();
@@ -525,12 +536,16 @@ describe("algorithm resolution", () => {
   });
 
   test("withBestEffort({}) means no fallback", () => {
-    const provider = createCryptographyProvider().withBestEffort({}).create();
+    const provider = createCryptographyProvider().asNative().withBestEffort({}).create();
     expect(provider.signing.algorithm).toBe(ed25519SigningAlgorithm);
   });
 
   test.each([null, "ecdsa"])("withBestEffort refuses %s", (value) => {
-    expect(() => createCryptographyProvider().withBestEffort(value as never)).toThrow(
+    expect(() =>
+      createCryptographyProvider()
+        .asNative()
+        .withBestEffort(value as never),
+    ).toThrow(
       new TypeError(
         "withBestEffort takes an object, e.g. { signing: [ecdsaP256SigningAlgorithm] }",
       ),
@@ -539,7 +554,9 @@ describe("algorithm resolution", () => {
 
   test("withBestEffort refuses bad arguments", () => {
     expect(() =>
-      createCryptographyProvider().withBestEffort({ signing: ecdsaP256SigningAlgorithm as never }),
+      createCryptographyProvider()
+        .asNative()
+        .withBestEffort({ signing: ecdsaP256SigningAlgorithm as never }),
     ).toThrow(new TypeError("bestEffort.signing must be an array of signing algorithms"));
   });
 
@@ -554,7 +571,7 @@ describe("algorithm resolution", () => {
     ]) {
       expect(await algorithm.isSupported()).toBe(true);
     }
-    const provider: ICryptographyProvider = createCryptographyProvider().create();
+    const provider: ICryptographyProvider = createCryptographyProvider().asNative().create();
     await expect(provider.assertUsable()).resolves.toBeUndefined();
   });
 });
