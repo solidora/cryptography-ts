@@ -140,7 +140,8 @@ jobs:
 
       # The test suites import the build output by path, so they never see the
       # tarball npm would actually publish. Pack it and check it here instead.
-      - run: vp run verify-packages
+      - name: "[shared] Verify the packages"
+        uses: solidora/_workflows/actions/verify-packages@main
 
       # The e2e smoke scenarios on this Node; the floor runtimes run in the runtime-floor job.
       - run: vp run @solidora/cryptography-test-e2e#e2e
