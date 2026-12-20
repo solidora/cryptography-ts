@@ -58,11 +58,11 @@ describe("hashing.json", () => {
 
   test("version 1, SHA-256 by default", () => {
     expect(spec.version).toBe(1);
-    expect(createSystem().create().hashing.algorithm.name).toBe(spec.default);
+    expect(createSystem().asNative().create().hashing.algorithm.name).toBe(spec.default);
   });
 
   test.each(spec.cases)("$algorithm of $data", async ({ algorithm, data, hash }) => {
-    const provider = createSystem().withHashAlgorithm(hashes[algorithm]).create();
+    const provider = createSystem().asNative().withHashAlgorithm(hashes[algorithm]).create();
     expect(hex(await provider.hashing.hash({ data: dataOf(data) }))).toBe(hash);
   });
 });
@@ -78,13 +78,15 @@ describe("message-authentication.json", () => {
 
   test("version 1, HMAC over SHA-256 by default", () => {
     expect(spec).toMatchObject({ version: 1, algorithm: "HMAC", default: "SHA-256" });
-    expect(createSystem().create().messageAuthentication.algorithm.name).toBe(spec.default);
+    expect(createSystem().asNative().create().messageAuthentication.algorithm.name).toBe(
+      spec.default,
+    );
   });
 
   test.each(Object.entries(spec.generatedKeyBits))(
     "generates %s keys of %i bits",
     async (name, bits) => {
-      const provider = createSystem().withHashAlgorithm(hashes[name]).create();
+      const provider = createSystem().asNative().withHashAlgorithm(hashes[name]).create();
       const key = await provider.messageAuthentication.generateKey({ exportable: true });
       const raw = await provider.messageAuthentication.exportKey({ key, format: "raw" });
       expect(raw.length * 8).toBe(bits);
@@ -93,7 +95,7 @@ describe("message-authentication.json", () => {
   );
 
   test.each(spec.cases)("HMAC-$hash with key $key", async ({ hash, key, data, code }) => {
-    const provider = createSystem().withHashAlgorithm(hashes[hash]).create();
+    const provider = createSystem().asNative().withHashAlgorithm(hashes[hash]).create();
     const imported = await provider.messageAuthentication.importKey({
       format: "raw",
       data: unhex(key),
@@ -137,7 +139,9 @@ describe("encryption.json", () => {
       nonceBytes: 12,
       tagBytes: 16,
     });
-    expect(createSystem().create().encryption.algorithm.nonceBytes).toBe(spec.nonceBytes);
+    expect(createSystem().asNative().create().encryption.algorithm.nonceBytes).toBe(
+      spec.nonceBytes,
+    );
   });
 
   test.each(spec.cases)(
@@ -196,7 +200,7 @@ describe("signing.json", () => {
 
   test("version 1, Ed25519 by default", () => {
     expect(spec.version).toBe(1);
-    expect(createSystem().create().signing.algorithm.name).toBe(spec.default);
+    expect(createSystem().asNative().create().signing.algorithm.name).toBe(spec.default);
   });
 
   describe.each(algorithms)("%s", (name, algorithm, property) => {
@@ -234,7 +238,7 @@ describe("signing.json", () => {
       expect(hex(await provider.signing.sign({ privateKey: imported, data: dataOf(data) }))).toBe(
         signature,
       );
-      const system = createSystem().withSigningAlgorithm(algorithm).create();
+      const system = createSystem().asNative().withSigningAlgorithm(algorithm).create();
       const publicKey = await system.signing.importPublicKey({
         format: "raw",
         data: unhex(pair.publicKey),
@@ -245,7 +249,7 @@ describe("signing.json", () => {
     });
 
     test(`exports JWKs with alg ${jwkAlgExported}`, async () => {
-      const provider = createSystem().withSigningAlgorithm(algorithm).create();
+      const provider = createSystem().asNative().withSigningAlgorithm(algorithm).create();
       const { publicKey } = await provider.signing.generateKeyPair();
       expect((await provider.signing.exportPublicKey({ key: publicKey, format: "jwk" })).alg).toBe(
         jwkAlgExported,

@@ -7,6 +7,7 @@ import {
 } from "@solidora/core";
 import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
+import { deriveSigningKeyPair } from "./derived-key-pairs.ts";
 import { scalarOfJwk, signRfc6979 } from "./ecdsa-p256-rfc6979.ts";
 import { CryptographyProvider, type ProviderSources } from "./provider.ts";
 import { AlgorithmsBuilder, assertWebCrypto } from "./system-builder.ts";
@@ -29,6 +30,51 @@ import { subtle } from "./webcrypto.ts";
 export interface IDeterministicCryptographyProviderBuilder {
   /** You declare every random bytes, nonce and key value the provider returns. */
   asArranged(): IArrangedCryptographyProviderBuilder;
+  /**
+   * Every random bytes, nonce and key value comes from `randomBytes`, e.g. a seeded source:
+   * the same source output gives the same values in every solidora language.
+   * @throws {TypeError} If `options.randomBytes` has no `generateBytes` method.
+   */
+  asDrivenBy(options: IDrivenCryptographyProviderOptions): IDrivenCryptographyProviderBuilder;
+}
+
+/** Any source of bytes, e.g. a seeded one: a deterministic provider never needs a secure one. */
+export interface IRandomByteSource {
+  /** Returns `length` bytes. */
+  generateBytes(options: { length: number }): Uint8Array;
+}
+
+/** The inputs of `asDrivenBy()`. */
+export interface IDrivenCryptographyProviderOptions {
+  /** Where every random bytes, nonce and key value comes from. */
+  readonly randomBytes: IRandomByteSource;
+}
+
+/**
+ * Builds a deterministic cryptography provider whose values come from a byte source, one
+ * `generateBytes` call per value, in call order: random bytes as asked, nonces, raw encryption
+ * and authentication keys of their algorithm's length, an Ed25519 key pair from a 32-byte seed,
+ * and an ECDSA P-256 key pair from 32-byte draws until one is a valid scalar. Other signing
+ * algorithms can't be derived: `signing.generateKeyPair()` throws a `TypeError`.
+ */
+export interface IDrivenCryptographyProviderBuilder {
+  /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
+  withHashAlgorithm(algorithm: IHashAlgorithm): IDrivenCryptographyProviderBuilder;
+  /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): IDrivenCryptographyProviderBuilder;
+  /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): IDrivenCryptographyProviderBuilder;
+  /** Sets fallbacks, tried in order when the configured algorithm is unsupported. */
+  withBestEffort(bestEffort: IBestEffort): IDrivenCryptographyProviderBuilder;
+  /** Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere. */
+  withUnsupportedAlgorithms(
+    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
+  ): IDrivenCryptographyProviderBuilder;
+  /**
+   * Builds the provider. Each provider reads the source as it goes: two providers share it.
+   * @throws {TypeError} If the runtime has no `crypto.subtle` and `crypto.getRandomValues`.
+   */
+  create(): ICryptographyProvider;
 }
 
 /**
@@ -167,16 +213,19 @@ async function scalarOf(source: SigningPrivateKeySource): Promise<bigint> {
   return scalarOfJwk(String(((await subtle().exportKey("jwk", key)) as IJsonWebKey).d));
 }
 
-function deterministicSources(
-  readers: Readers,
-  unsupported: ReadonlySet<unknown>,
-): ProviderSources {
-  // RFC 6979 needs the private scalar, which a non-exportable key hides: remember it for
-  // every key this provider made or imported.
-  const scalars = new WeakMap<ICryptoKey, Promise<bigint>>();
-  const remember: ProviderSources["privateKeyImported"] = (algorithm, key, source) => {
-    if (algorithm === ecdsaP256SigningAlgorithm) scalars.set(key, scalarOf(source));
-  };
+/**
+ * Where a deterministic provider takes each value that replaces randomness: declared values
+ * (`asArranged()`) or values derived from an injected byte source (`asDrivenBy()`).
+ */
+interface DeterministicValues {
+  randomBytes(length: number): Uint8Array;
+  nonce(algorithm: IEncryptionAlgorithm): Uint8Array;
+  encryptionKey(algorithm: IEncryptionAlgorithm): Uint8Array;
+  authenticationKey(algorithm: IHashAlgorithm): Uint8Array;
+  signingKeyPair(algorithm: ISigningAlgorithm): Promise<ITestSigningKeyPair> | ITestSigningKeyPair;
+}
+
+function arrangedValues(readers: Readers): DeterministicValues {
   return {
     randomBytes(length) {
       const bytes = declared(
@@ -206,31 +255,77 @@ function deterministicSources(
       }
       return copy(nonce);
     },
-    encryptionKey(algorithm, exportable) {
-      const data = declared(
+    encryptionKey: () =>
+      declared(
         readers.encryptionKey,
         "encryption.generateKey()",
         "withFixedEncryptionKey",
         "withEncryptionKeySequence",
-      );
-      return algorithm.importKey({ format: "raw", data }, exportable);
-    },
-    authenticationKey(algorithm, exportable) {
-      const data = declared(
+      ),
+    authenticationKey: () =>
+      declared(
         readers.authenticationKey,
         "messageAuthentication.generateKey()",
         "withFixedAuthenticationKey",
         "withAuthenticationKeySequence",
-      );
-      return algorithm.importAuthenticationKey({ format: "raw", data }, exportable);
-    },
-    async signingKeyPair(algorithm, exportable) {
-      const pair = declared(
+      ),
+    signingKeyPair: () =>
+      declared(
         readers.signingKeyPair,
         "signing.generateKeyPair()",
         "withFixedSigningKeyPair",
         "withSigningKeyPairSequence",
+      ),
+  };
+}
+
+/**
+ * Values drawn from `source`, one `generateBytes` call per value, in the order the provider's
+ * methods are called: random bytes as asked, nonces of `nonceBytes`, encryption keys of
+ * `keyBytes`, authentication keys of `authenticationKeyBits / 8`, and signing key pairs as
+ * `deriveSigningKeyPair` describes.
+ */
+function drivenValues(source: IRandomByteSource): DeterministicValues {
+  const draw = (length: number): Uint8Array => {
+    const bytes: unknown = source.generateBytes({ length });
+    if (!(bytes instanceof Uint8Array) || bytes.length !== length) {
+      throw new TypeError(
+        `randomBytes.generateBytes({ length: ${length} }) must return a Uint8Array of ${length} bytes`,
       );
+    }
+    return copy(bytes);
+  };
+  return {
+    randomBytes: draw,
+    nonce: (algorithm) => draw(algorithm.nonceBytes),
+    encryptionKey: (algorithm) => draw(algorithm.keyBytes),
+    authenticationKey: (algorithm) => draw(algorithm.authenticationKeyBits / 8),
+    signingKeyPair: (algorithm) => deriveSigningKeyPair(algorithm, draw),
+  };
+}
+
+function deterministicSources(
+  values: DeterministicValues,
+  unsupported: ReadonlySet<unknown>,
+): ProviderSources {
+  // RFC 6979 needs the private scalar, which a non-exportable key hides: remember it for
+  // every key this provider made or imported.
+  const scalars = new WeakMap<ICryptoKey, Promise<bigint>>();
+  const remember: ProviderSources["privateKeyImported"] = (algorithm, key, source) => {
+    if (algorithm === ecdsaP256SigningAlgorithm) scalars.set(key, scalarOf(source));
+  };
+  return {
+    randomBytes: (length) => values.randomBytes(length),
+    nonce: (algorithm) => values.nonce(algorithm),
+    encryptionKey: (algorithm, exportable) =>
+      algorithm.importKey({ format: "raw", data: values.encryptionKey(algorithm) }, exportable),
+    authenticationKey: (algorithm, exportable) =>
+      algorithm.importAuthenticationKey(
+        { format: "raw", data: values.authenticationKey(algorithm) },
+        exportable,
+      ),
+    async signingKeyPair(algorithm, exportable) {
+      const pair = await values.signingKeyPair(algorithm);
       const source = { format: "pkcs8", data: pair.privateKey } as const;
       const privateKey = await algorithm.importPrivateKey(source, exportable);
       remember(algorithm, privateKey, source);
@@ -261,12 +356,36 @@ function deterministicSources(
   };
 }
 
+/** What both deterministic modes share: algorithm settings and `withUnsupportedAlgorithms`. */
+abstract class DeterministicBuilder extends AlgorithmsBuilder {
+  #unsupported = new Set<unknown>();
+
+  withUnsupportedAlgorithms(
+    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
+  ): this {
+    if (!Array.isArray(algorithms))
+      throw new TypeError("withUnsupportedAlgorithms takes an array of algorithms");
+    this.#unsupported = new Set(algorithms);
+    return this;
+  }
+
+  /** The values one new provider replays or derives. */
+  protected abstract values(): DeterministicValues;
+
+  create(): ICryptographyProvider {
+    assertWebCrypto();
+    return new CryptographyProvider(
+      { ...this.configuration },
+      deterministicSources(this.values(), new Set(this.#unsupported)),
+    );
+  }
+}
+
 class ArrangedCryptographyProviderBuilder
-  extends AlgorithmsBuilder
+  extends DeterministicBuilder
   implements IArrangedCryptographyProviderBuilder
 {
   #declarations: Declarations = {};
-  #unsupported = new Set<unknown>();
 
   /** Declares a Fixed value: a one-value Sequence that repeats it. */
   #declareFixed<K extends keyof Declarations>(role: K, value: ValueOf<K>): this {
@@ -332,29 +451,43 @@ class ArrangedCryptographyProviderBuilder
     return this.#declareSequence("signingKeyPair", keyPairs, options, assertKeyPair);
   }
 
-  withUnsupportedAlgorithms(
-    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
-  ): this {
-    if (!Array.isArray(algorithms))
-      throw new TypeError("withUnsupportedAlgorithms takes an array of algorithms");
-    this.#unsupported = new Set(algorithms);
-    return this;
+  protected values(): DeterministicValues {
+    return arrangedValues(readersOf(this.#declarations));
+  }
+}
+
+class DrivenCryptographyProviderBuilder
+  extends DeterministicBuilder
+  implements IDrivenCryptographyProviderBuilder
+{
+  readonly #source: IRandomByteSource;
+
+  constructor(options: IDrivenCryptographyProviderOptions) {
+    super();
+    if (typeof options !== "object" || options === null) {
+      throw new TypeError("asDrivenBy takes an options object, e.g. { randomBytes }");
+    }
+    const { randomBytes } = options;
+    if (typeof randomBytes?.generateBytes !== "function") {
+      throw new TypeError("asDrivenBy() needs randomBytes with a generateBytes({ length }) method");
+    }
+    this.#source = randomBytes;
   }
 
-  create(): ICryptographyProvider {
-    assertWebCrypto();
-    return new CryptographyProvider(
-      { ...this.configuration },
-      deterministicSources(readersOf(this.#declarations), new Set(this.#unsupported)),
-    );
+  protected values(): DeterministicValues {
+    return drivenValues(this.#source);
   }
 }
 
 /**
- * Starts building a deterministic cryptography provider, for tests: after `asArranged()`,
- * declare the bytes, nonces and keys it returns; everything else runs the real algorithms. ECDSA P-256 signatures follow
- * RFC 6979, so they are reproducible too.
+ * Starts building a deterministic cryptography provider, for tests: pick a mode, `asArranged()`
+ * to declare the bytes, nonces and keys it returns, or `asDrivenBy({ randomBytes })` to derive
+ * them from a byte source; everything else runs the real algorithms. ECDSA P-256 signatures
+ * follow RFC 6979, so they are reproducible too.
  */
 export function createDeterministicCryptographyProvider(): IDeterministicCryptographyProviderBuilder {
-  return { asArranged: () => new ArrangedCryptographyProviderBuilder() };
+  return {
+    asArranged: () => new ArrangedCryptographyProviderBuilder(),
+    asDrivenBy: (options) => new DrivenCryptographyProviderBuilder(options),
+  };
 }

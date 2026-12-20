@@ -1,6 +1,6 @@
 /**
  * Deterministic cryptography providers, for tests: declare the bytes, nonces and keys they
- * return; hashing, authentication codes, encryption, verification, import and export run the
+ * return (`asArranged()`), or derive them from a byte source (`asDrivenBy()`); hashing, authentication codes, encryption, verification, import and export run the
  * real algorithms, and ECDSA P-256 signs as RFC 6979 specifies, so every output is reproducible.
  * Never use them in production: their keys and nonces are known.
  * @module
@@ -18,6 +18,9 @@ export { createDeterministicCryptographyProvider as createCryptographyProvider }
 export type {
   IArrangedCryptographyProviderBuilder,
   IDeterministicCryptographyProviderBuilder,
+  IDrivenCryptographyProviderBuilder,
+  IDrivenCryptographyProviderOptions,
+  IRandomByteSource,
 } from "./deterministic-builder.ts";
 export type { ISequenceOptions, SequenceExhaustionBehavior } from "@solidora/core";
 export { testSigningKeyPairs } from "./test-key-pairs.ts";

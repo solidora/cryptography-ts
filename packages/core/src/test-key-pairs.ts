@@ -22,7 +22,8 @@ const pairs = (list: readonly (readonly [string, string])[]) => () =>
     publicKey: fromHex(publicKey),
   }));
 
-const ED25519_PKCS8 = "302e020100300506032b657004220420";
+/** The PKCS#8 encoding of an Ed25519 private key, up to its 32-byte seed. */
+export const ED25519_PKCS8 = "302e020100300506032b657004220420";
 const ed25519 = pairs([
   [
     `${ED25519_PKCS8}1b233913bfa36a1b702bc05f30ea8c408cd22e44718d22ad70d5b6b5306fe61d`,
@@ -38,8 +39,11 @@ const ed25519 = pairs([
   ],
 ]);
 
-const P256_PKCS8 = "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420";
-const P256_PUBLIC = "a144034200";
+/** The PKCS#8 encoding of a P-256 private key, up to its 32-byte scalar. */
+export const P256_PKCS8 =
+  "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420";
+/** Between the scalar and the 65-byte public key in `P256_PKCS8`. */
+export const P256_PUBLIC = "a144034200";
 const p256 = (scalar: string, publicKey: string) =>
   [`${P256_PKCS8}${scalar}${P256_PUBLIC}${publicKey}`, publicKey] as const;
 const ecdsaP256 = pairs([
