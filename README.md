@@ -18,6 +18,10 @@ Swap in a deterministic provider when tests need the same keys, nonces and signa
 
 See [packages/core](./packages/core) for the API and details.
 
+## Compatibility
+
+[See compatibility](https://solidora.github.io/typescript/#compatibility)
+
 ## License
 
 [MIT](https://github.com/solidora/cryptography-ts/blob/main/LICENSE)
