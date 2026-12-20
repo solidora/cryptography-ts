@@ -206,11 +206,11 @@ Never use a deterministic provider in production: its keys and nonces are known,
 
 `verify` methods never throw on a wrong signature or code: they return `false`.
 
-## Minimum requirements
+## Compatibility
 
-- TypeScript: 5.2 or later
-- Node.js: `>=20.4.0`, Deno: `>=1.43`, or Bun: `>=1.1.27`
-- Browsers: any with WebCrypto; Ed25519 needs Chrome and Edge 137, Firefox 129 or Safari 17 (use `withBestEffort` for older ones)
+[See compatibility](https://solidora.github.io/typescript/#compatibility)
+
+## Notes
 
 Node.js 20.4 to 20.19 print one `ExperimentalWarning` the first time Ed25519 is used; Node.js 20.20 and later don't.
 
