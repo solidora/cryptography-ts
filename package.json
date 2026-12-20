@@ -12,7 +12,6 @@
     "clean": "rimraf -g node_modules packages/**/dist/** packages/**/node_modules/** coverage/* reports/mutation",
     "test": "vp test",
     "fallow": "fallow --coverage coverage/coverage-final.json",
-    "verify-packages": "node scripts/verify-packages.ts",
     "fetch-specs": "node scripts/fetch-specs.ts"
   },
   "devDependencies": {

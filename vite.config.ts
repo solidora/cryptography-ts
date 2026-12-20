@@ -22,6 +22,11 @@ export default defineConfig({
   run: {
     cache: true,
     tasks: {
+      // Uncached: the check itself comes from solidora/_workflows, which no cache input tracks.
+      "verify-packages": {
+        command: "node scripts/verify-packages.ts --allow-dependency @solidora/core",
+        cache: false,
+      },
       check: {
         command: "vp check && vp run -r check",
         cache: { input: [{ auto: true }, "!coverage/**"] },
