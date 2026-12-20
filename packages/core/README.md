@@ -1,6 +1,6 @@
 # @solidora/cryptography
 
-[![npm](https://img.shields.io/npm/v/@solidora%2Fcryptography.svg?cacheSeconds=43200)](https://www.npmjs.com/package/@solidora/cryptography)
+[![npm](https://img.shields.io/npm/v/@solidora%2Fcryptography.svg?cacheSeconds=43200)](https://npmx.dev/package/@solidora/cryptography)
 [![jsr](https://img.shields.io/jsr/v/@solidora/cryptography?cacheSeconds=43200)](https://jsr.io/@solidora/cryptography)
 [![license](https://img.shields.io/npm/l/@solidora/cryptography?cacheSeconds=43200)](https://github.com/solidora/cryptography-ts/blob/main/LICENSE)
 
