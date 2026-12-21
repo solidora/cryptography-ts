@@ -62,16 +62,14 @@ export const done: Promise<void> = scenario({
   "driven by a byte source: the same golden values": async () => {
     // Each draw restarts at 0: the key is 0…31 and the nonce 0…11, as above.
     const driven = createCryptographyProvider()
-      .asDrivenBy((drive) =>
-        drive.withRandomBytes({ generateBytes: ({ length }) => counting(length) }),
-      )
+      .asDrivenBy((drive) => drive.withSource({ generateBytes: ({ length }) => counting(length) }))
       .create();
     const key = await driven.encryption.generateKey();
     const encrypted = await driven.encryption.encrypt({ key, data: "x" });
     checkBytes(encrypted.data, "3fdd7d5cb8a1854a65a382b05361a49ea9", "AES-256-GCM of x");
     const seeded = createCryptographyProvider()
       .asDrivenBy((drive) =>
-        drive.withRandomBytes({ generateBytes: () => keyPairs.ed25519[0]!.privateKey.slice(16) }),
+        drive.withSource({ generateBytes: () => keyPairs.ed25519[0]!.privateKey.slice(16) }),
       )
       .create();
     const { privateKey } = await seeded.signing.generateKeyPair();

@@ -106,8 +106,6 @@ expect(await protect(deterministic(), "hello")).toEqual(await protect(determinis
 
 `secureRandomness.generateBytes` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
 
-`asNative().create()` returns an `INativeCryptographyProvider`: its `secureRandomness` is also an `ISecureRandomSource`, marked with a read-only `"solidora.secureSource": true` that no deterministic provider carries. Take an `ISecureRandomSource` where only real secure bytes may come in; take an `ICryptographyProvider` everywhere else, so tests can pass a deterministic one.
-
 ### Encryption
 
 `encrypt({ key, data, additionalData? })` draws a fresh 12-byte nonce and returns `{ nonce, data }`; the nonce is not secret and travels with the data, which ends with the 16-byte authentication tag. `additionalData` is the AEAD "associated data": authenticated but not encrypted, and `decrypt` needs the same value. `decrypt` throws a `DecryptionError` when the data, key, nonce or associated data don't match.
@@ -162,7 +160,7 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 
 ## Deterministic providers
 
-`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged((arrange) => …)` to declare each value, or `asDrivenBy((drive) => drive.withRandomBytes(source))` to derive them all from a byte source. A mode's inputs go in its callback; the algorithm settings (`withHashAlgorithm`, `withBestEffort`, `withUnsupportedAlgorithms`, …) come after the mode.
+`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged((arrange) => …)` to declare each value, or `asDrivenBy((drive) => drive.withSource(source))` to derive them all from a byte source. A mode's inputs go in its callback; the algorithm settings (`withHashAlgorithm`, `withBestEffort`, `withUnsupportedAlgorithms`, …) come after the mode.
 
 ### Arranged
 
@@ -203,7 +201,7 @@ await cryptography.signing.sign({ privateKey, data: "" }); // the same 64 bytes 
 
 ### Driven
 
-`asDrivenBy((drive) => drive.withRandomBytes(source))` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order. The source is required: a callback that doesn't set it doesn't compile.
+`asDrivenBy((drive) => drive.withSource(source))` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order. The source is required: a callback that doesn't set it doesn't compile.
 
 | Value                                    | Drawn                                                         |
 | ---------------------------------------- | ------------------------------------------------------------- |
@@ -218,9 +216,7 @@ The same source output gives the same keys and outputs in every solidora languag
 
 ```ts
 const cryptography = createCryptographyProvider()
-  .asDrivenBy((drive) =>
-    drive.withRandomBytes({ generateBytes: ({ length }) => mySeededBytes(length) }),
-  )
+  .asDrivenBy((drive) => drive.withSource({ generateBytes: ({ length }) => mySeededBytes(length) }))
   .create();
 const key = await cryptography.encryption.generateKey(); // the same key on every run
 ```

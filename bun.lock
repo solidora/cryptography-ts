@@ -18,7 +18,7 @@
       "name": "@solidora/cryptography",
       "version": "0.1.0",
       "dependencies": {
-        "@solidora/core": "^0.1.2",
+        "@solidora/core": "^0.1.3",
       },
     },
     "packages/test-e2e": {
@@ -157,7 +157,7 @@
 
     "@polka/url": ["@polka/url@1.0.0-next.29", "", {}, "sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww=="],
 
-    "@solidora/core": ["@solidora/core@0.1.2", "", {}, "sha512-qNQlPKpQMMkp9V7ICeB68h09I6JtN9kX0nBHhd50EypPSFNdnCr6q+ZTWkcwfJo3KvYAKtUnQQw1xTMkbWBYLw=="],
+    "@solidora/core": ["@solidora/core@0.1.3", "", {}, "sha512-K+8GHFp0t5DURysdqeMgRhOdGmzD8LIUPWmVHjykoGlUsFE6uwEvtN+0Gkd74+UA352KHhpg/ylgJunSPWWv7Q=="],
 
     "@solidora/cryptography": ["@solidora/cryptography@workspace:packages/core"],
 
