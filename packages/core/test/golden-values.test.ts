@@ -148,9 +148,9 @@ describe("encryption.json", () => {
     "encrypts $data under key $key",
     async ({ key, nonce, data, additionalData, encrypted }) => {
       const provider = createCryptographyProvider()
-        .asArranged()
-        .withFixedEncryptionKey(unhex(key))
-        .withFixedNonce(unhex(nonce))
+        .asArranged((arrange) =>
+          arrange.withFixedEncryptionKey(unhex(key)).withFixedNonce(unhex(nonce)),
+        )
         .create();
       const generated = await provider.encryption.generateKey();
       const associated =
@@ -218,12 +218,13 @@ describe("signing.json", () => {
     test.each(cases)("signs $data ($source)", async ({ key, testKeyPair, data, signature }) => {
       const pair = key ?? testKeyPairs[testKeyPair!];
       const provider = createCryptographyProvider()
-        .asArranged()
+        .asArranged((arrange) =>
+          arrange.withFixedSigningKeyPair({
+            privateKey: unhex(pair.pkcs8),
+            publicKey: unhex(pair.publicKey),
+          }),
+        )
         .withSigningAlgorithm(algorithm)
-        .withFixedSigningKeyPair({
-          privateKey: unhex(pair.pkcs8),
-          publicKey: unhex(pair.publicKey),
-        })
         .create();
       const generated = await provider.signing.generateKeyPair();
       expect(

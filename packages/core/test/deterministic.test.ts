@@ -8,6 +8,7 @@ import {
   sha256HashAlgorithm,
   sha512HashAlgorithm,
   testSigningKeyPairs,
+  type IArrangedCryptographyOptions,
 } from "../src/deterministic.ts";
 import { createCryptographyProvider as createSystem } from "../src/index.ts";
 import { hex } from "./helpers.ts";
@@ -15,6 +16,13 @@ import { hex } from "./helpers.ts";
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** The object `asArranged()` hands its callback, to test declarations one by one. */
+function arrangeOptions(): IArrangedCryptographyOptions {
+  let captured: IArrangedCryptographyOptions | undefined;
+  createCryptographyProvider().asArranged((arrange) => (captured = arrange));
+  return captured!;
+}
 
 const bytes = (length: number, fill: number) => new Uint8Array(length).fill(fill);
 const exhausted = (name: string, count: number) =>
@@ -68,12 +76,23 @@ describe("createCryptographyProvider (deterministic)", () => {
   });
 });
 
+describe("asArranged", () => {
+  test("refuses a bad callback", () => {
+    const start = createCryptographyProvider();
+    expect(() => start.asArranged(null as never)).toThrow(
+      new TypeError("asArranged takes a callback, e.g. asArranged((options) => options.with…())"),
+    );
+    expect(() => start.asArranged((() => ({})) as never)).toThrow(
+      new TypeError("asArranged's callback must return the object it was given"),
+    );
+  });
+});
+
 describe("secureRandomness", () => {
   test("Fixed: the same bytes every time, as copies", () => {
     const declared = Uint8Array.of(1, 2, 3);
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedRandomBytes(declared)
+      .asArranged((arrange) => arrange.withFixedRandomBytes(declared))
       .create();
     declared[0] = 9;
     const first = provider.secureRandomness.generateBytes({ length: 3 });
@@ -84,8 +103,9 @@ describe("secureRandomness", () => {
 
   test("Sequence: each value once, then a RangeError", () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)])
+      .asArranged((arrange) =>
+        arrange.withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)]),
+      )
       .create();
     expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
     expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(2));
@@ -95,9 +115,9 @@ describe("secureRandomness", () => {
   });
 
   test("each created provider reads its Sequences from the first value", () => {
-    const builder = createCryptographyProvider()
-      .asArranged()
-      .withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)]);
+    const builder = createCryptographyProvider().asArranged((arrange) =>
+      arrange.withRandomBytesSequence([Uint8Array.of(1), Uint8Array.of(2)]),
+    );
     const first = builder.create();
     expect(first.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
     const second = builder.create();
@@ -107,8 +127,7 @@ describe("secureRandomness", () => {
 
   test("the requested length must match the declared bytes", () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedRandomBytes(Uint8Array.of(1, 2))
+      .asArranged((arrange) => arrange.withFixedRandomBytes(Uint8Array.of(1, 2)))
       .create();
     expect(() => provider.secureRandomness.generateBytes({ length: 3 })).toThrow(
       new RangeError(
@@ -119,16 +138,16 @@ describe("secureRandomness", () => {
 
   test("a later declaration replaces the earlier one", () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withRandomBytesSequence([Uint8Array.of(1)])
-      .withFixedRandomBytes(Uint8Array.of(7))
+      .asArranged((arrange) =>
+        arrange.withRandomBytesSequence([Uint8Array.of(1)]).withFixedRandomBytes(Uint8Array.of(7)),
+      )
       .create();
     expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(7));
     expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(7));
   });
 
   test("refuses bad declarations", () => {
-    const builder = createCryptographyProvider().asArranged();
+    const builder = arrangeOptions();
     expect(() => builder.withFixedRandomBytes("abc" as never)).toThrow(
       new TypeError("bytes must be a Uint8Array"),
     );
@@ -150,8 +169,9 @@ describe("Sequence end (whenExhausted)", () => {
 
   test('"cycle" starts again from the first value', () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withRandomBytesSequence([one, two], { whenExhausted: "cycle" })
+      .asArranged((arrange) =>
+        arrange.withRandomBytesSequence([one, two], { whenExhausted: "cycle" }),
+      )
       .create();
     expect([
       draw(provider),
@@ -164,8 +184,9 @@ describe("Sequence end (whenExhausted)", () => {
 
   test('"repeatLast" keeps the last value', () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withRandomBytesSequence([one, two], { whenExhausted: "repeatLast" })
+      .asArranged((arrange) =>
+        arrange.withRandomBytesSequence([one, two], { whenExhausted: "repeatLast" }),
+      )
       .create();
     expect([draw(provider), draw(provider), draw(provider), draw(provider)]).toEqual([1, 2, 2, 2]);
   });
@@ -173,8 +194,7 @@ describe("Sequence end (whenExhausted)", () => {
   test('"throw" is the default, and keeps throwing', () => {
     for (const options of [undefined, {}, { whenExhausted: "throw" } as const]) {
       const provider = createCryptographyProvider()
-        .asArranged()
-        .withRandomBytesSequence([one], options)
+        .asArranged((arrange) => arrange.withRandomBytesSequence([one], options))
         .create();
       expect(draw(provider)).toBe(1);
       expect(() => draw(provider)).toThrow(new RangeError(exhausted("random bytes", 1)));
@@ -183,10 +203,14 @@ describe("Sequence end (whenExhausted)", () => {
   });
 
   test("an empty Sequence throws on first use, or when declared to cycle or repeat", () => {
-    const builder = createCryptographyProvider().asArranged();
-    expect(() => draw(builder.withRandomBytesSequence([]).create())).toThrow(
-      new RangeError(exhausted("random bytes", 0)),
-    );
+    const builder = arrangeOptions();
+    expect(() =>
+      draw(
+        createCryptographyProvider()
+          .asArranged((arrange) => arrange.withRandomBytesSequence([]))
+          .create(),
+      ),
+    ).toThrow(new RangeError(exhausted("random bytes", 0)));
     expect(() => builder.withNonceSequence([], { whenExhausted: "cycle" })).toThrow(
       new RangeError('An empty nonce sequence can\'t use whenExhausted "cycle"'),
     );
@@ -198,11 +222,13 @@ describe("Sequence end (whenExhausted)", () => {
   test("every Sequence takes the option", async () => {
     const pair = testSigningKeyPairs.ed25519[0]!;
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withNonceSequence([bytes(12, 1)], { whenExhausted: "repeatLast" })
-      .withEncryptionKeySequence([bytes(32, 2)], { whenExhausted: "cycle" })
-      .withAuthenticationKeySequence([bytes(32, 3)], { whenExhausted: "repeatLast" })
-      .withSigningKeyPairSequence([pair], { whenExhausted: "cycle" })
+      .asArranged((arrange) =>
+        arrange
+          .withNonceSequence([bytes(12, 1)], { whenExhausted: "repeatLast" })
+          .withEncryptionKeySequence([bytes(32, 2)], { whenExhausted: "cycle" })
+          .withAuthenticationKeySequence([bytes(32, 3)], { whenExhausted: "repeatLast" })
+          .withSigningKeyPairSequence([pair], { whenExhausted: "cycle" }),
+      )
       .create();
     for (let call = 0; call < 2; call++) {
       const key = await provider.encryption.generateKey();
@@ -213,7 +239,7 @@ describe("Sequence end (whenExhausted)", () => {
   });
 
   test("refuses bad options", () => {
-    const builder = createCryptographyProvider().asArranged();
+    const builder = arrangeOptions();
     expect(() => builder.withRandomBytesSequence([one], "cycle" as never)).toThrow(
       new TypeError("The random bytes sequence options must be an object"),
     );
@@ -231,7 +257,7 @@ describe("Sequence end (whenExhausted)", () => {
 
   test("asArranged() starts a fresh builder each time", () => {
     const start = createCryptographyProvider();
-    const first = start.asArranged().withFixedRandomBytes(one).create();
+    const first = start.asArranged((arrange) => arrange.withFixedRandomBytes(one)).create();
     const second = start.asArranged().create();
     expect(draw(first)).toBe(1);
     expect(() => draw(second)).toThrow(TypeError);
@@ -244,9 +270,7 @@ describe("encryption", () => {
 
   test("Fixed key and nonce give the same encrypted data every time", async () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedEncryptionKey(key)
-      .withFixedNonce(nonce)
+      .asArranged((arrange) => arrange.withFixedEncryptionKey(key).withFixedNonce(nonce))
       .create();
     const generated = await provider.encryption.generateKey();
     const first = await provider.encryption.encrypt({ key: generated, data: "secret" });
@@ -263,9 +287,7 @@ describe("encryption", () => {
 
   test("matches a system provider given the same key and nonce", async () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedEncryptionKey(key)
-      .withFixedNonce(nonce)
+      .asArranged((arrange) => arrange.withFixedEncryptionKey(key).withFixedNonce(nonce))
       .create();
     const encrypted = await provider.encryption.encrypt({
       key: await provider.encryption.generateKey(),
@@ -280,9 +302,9 @@ describe("encryption", () => {
 
   test("Sequences: keys and nonces each once", async () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withEncryptionKeySequence([key, bytes(32, 0x33)])
-      .withNonceSequence([nonce])
+      .asArranged((arrange) =>
+        arrange.withEncryptionKeySequence([key, bytes(32, 0x33)]).withNonceSequence([nonce]),
+      )
       .create();
     const first = await provider.encryption.generateKey({ exportable: true });
     const second = await provider.encryption.generateKey({ exportable: true });
@@ -300,14 +322,15 @@ describe("encryption", () => {
   });
 
   test("generated keys are not exportable by default", async () => {
-    const provider = createCryptographyProvider().asArranged().withFixedEncryptionKey(key).create();
+    const provider = createCryptographyProvider()
+      .asArranged((arrange) => arrange.withFixedEncryptionKey(key))
+      .create();
     expect((await provider.encryption.generateKey()).extractable).toBe(false);
   });
 
   test("the nonce length must match the algorithm", async () => {
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedNonce(bytes(16, 1))
+      .asArranged((arrange) => arrange.withFixedNonce(bytes(16, 1)))
       .create();
     const generated = await provider.encryption.importKey({ format: "raw", data: key });
     await expect(provider.encryption.encrypt({ key: generated, data: "x" })).rejects.toThrow(
@@ -316,7 +339,7 @@ describe("encryption", () => {
   });
 
   test("refuses bad declarations", () => {
-    const builder = createCryptographyProvider().asArranged();
+    const builder = arrangeOptions();
     expect(() => builder.withFixedNonce([] as never)).toThrow(
       new TypeError("nonce must be a Uint8Array"),
     );
@@ -332,8 +355,7 @@ describe("messageAuthentication", () => {
   test("Fixed and Sequence keys", async () => {
     const key = bytes(64, 0x44);
     const fixed = createCryptographyProvider()
-      .asArranged()
-      .withFixedAuthenticationKey(key)
+      .asArranged((arrange) => arrange.withFixedAuthenticationKey(key))
       .create();
     const generated = await fixed.messageAuthentication.generateKey({ exportable: true });
     expect(await fixed.messageAuthentication.exportKey({ key: generated, format: "raw" })).toEqual(
@@ -344,8 +366,7 @@ describe("messageAuthentication", () => {
     expect(await fixed.messageAuthentication.create({ key: again, data: "x" })).toEqual(code);
 
     const sequence = createCryptographyProvider()
-      .asArranged()
-      .withAuthenticationKeySequence([key])
+      .asArranged((arrange) => arrange.withAuthenticationKeySequence([key]))
       .create();
     await sequence.messageAuthentication.generateKey();
     await expect(sequence.messageAuthentication.generateKey()).rejects.toThrow(
@@ -355,14 +376,14 @@ describe("messageAuthentication", () => {
 
   test("refuses bad declarations", () => {
     expect(() =>
-      createCryptographyProvider()
-        .asArranged()
-        .withFixedAuthenticationKey(1 as never),
+      createCryptographyProvider().asArranged((arrange) =>
+        arrange.withFixedAuthenticationKey(1 as never),
+      ),
     ).toThrow(TypeError);
     expect(() =>
-      createCryptographyProvider()
-        .asArranged()
-        .withAuthenticationKeySequence([1 as never]),
+      createCryptographyProvider().asArranged((arrange) =>
+        arrange.withAuthenticationKeySequence([1 as never]),
+      ),
     ).toThrow(new TypeError("authentication key [0] must be a Uint8Array"));
   });
 });
@@ -371,8 +392,7 @@ describe("signing", () => {
   test("Ed25519: a Fixed key pair gives the same signature every time", async () => {
     const [pair] = testSigningKeyPairs.ed25519;
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withFixedSigningKeyPair(pair!)
+      .asArranged((arrange) => arrange.withFixedSigningKeyPair(pair!))
       .create();
     const { privateKey, publicKey } = await provider.signing.generateKeyPair();
     expect(await provider.signing.exportPublicKey({ key: publicKey, format: "raw" })).toEqual(
@@ -387,9 +407,8 @@ describe("signing", () => {
   test("ECDSA: signatures follow RFC 6979, whatever the key's origin", async () => {
     const [pair] = testSigningKeyPairs.ecdsaP256;
     const provider = createCryptographyProvider()
-      .asArranged()
+      .asArranged((arrange) => arrange.withFixedSigningKeyPair(pair!))
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-      .withFixedSigningKeyPair(pair!)
       .create();
     const { privateKey, publicKey } = await provider.signing.generateKeyPair({ exportable: true });
     const signature = await provider.signing.sign({ privateKey, data: "x" });
@@ -433,8 +452,7 @@ describe("signing", () => {
   test("Sequence of key pairs", async () => {
     const [first, second] = testSigningKeyPairs.ed25519;
     const provider = createCryptographyProvider()
-      .asArranged()
-      .withSigningKeyPairSequence([first!, second!])
+      .asArranged((arrange) => arrange.withSigningKeyPairSequence([first!, second!]))
       .create();
     const a = await provider.signing.generateKeyPair();
     const b = await provider.signing.generateKeyPair();
@@ -457,7 +475,7 @@ describe("signing", () => {
   });
 
   test("refuses bad declarations", () => {
-    const builder = createCryptographyProvider().asArranged();
+    const builder = arrangeOptions();
     expect(() => builder.withFixedSigningKeyPair(null as never)).toThrow(TypeError);
     expect(() => builder.withFixedSigningKeyPair("pair" as never)).toThrow(
       new TypeError(
@@ -487,10 +505,9 @@ describe("unsupported algorithms", () => {
 
   test("and lets tests exercise fallbacks", async () => {
     const provider = createCryptographyProvider()
-      .asArranged()
+      .asArranged((arrange) => arrange.withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0]!))
       .withUnsupportedAlgorithms([ed25519SigningAlgorithm])
       .withBestEffort({ signing: [ecdsaP256SigningAlgorithm] })
-      .withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0]!)
       .create();
     await provider.assertUsable();
     expect(provider.signing.algorithm).toBe(ecdsaP256SigningAlgorithm);

@@ -30,7 +30,7 @@ const replaying = (...draws: Uint8Array[]): IRandomByteSource => ({
 });
 
 const driven = (randomBytes: IRandomByteSource) =>
-  createCryptographyProvider().asDrivenBy({ randomBytes });
+  createCryptographyProvider().asDrivenBy((drive) => drive.withRandomBytes(randomBytes));
 
 describe("asDrivenBy", () => {
   test("draws random bytes and nonces from the source, one call each", async () => {
@@ -136,17 +136,31 @@ describe("asDrivenBy", () => {
     );
   });
 
-  test("refuses bad options", () => {
+  test("refuses a bad callback, a missing source or a bad source", () => {
     const start = createCryptographyProvider();
     expect(() => start.asDrivenBy(undefined as never)).toThrow(
-      new TypeError("asDrivenBy takes an options object, e.g. { randomBytes }"),
+      new TypeError("asDrivenBy takes a callback, e.g. asDrivenBy((options) => options.with…())"),
     );
-    expect(() => start.asDrivenBy({} as never)).toThrow(
-      new TypeError("asDrivenBy() needs randomBytes with a generateBytes({ length }) method"),
+    expect(() => start.asDrivenBy((() => ({})) as never)).toThrow(
+      new TypeError("asDrivenBy's callback must return the object it was given"),
     );
-    expect(() => start.asDrivenBy({ randomBytes: {} } as never)).toThrow(
-      new TypeError("asDrivenBy() needs randomBytes with a generateBytes({ length }) method"),
+    expect(() => start.asDrivenBy(((drive: unknown) => drive) as never)).toThrow(
+      new TypeError("asDrivenBy() needs a source: call drive.withRandomBytes(source)"),
     );
+    expect(() => start.asDrivenBy((drive) => drive.withRandomBytes({} as never))).toThrow(
+      new TypeError("withRandomBytes() needs a source with a generateBytes({ length }) method"),
+    );
+  });
+
+  test("takes the last source set", () => {
+    const provider = createCryptographyProvider()
+      .asDrivenBy((drive) =>
+        drive
+          .withRandomBytes(replaying(Uint8Array.of(1)))
+          .withRandomBytes(replaying(Uint8Array.of(2))),
+      )
+      .create();
+    expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(2));
   });
 
   test("behaves as if the runtime lacked the given algorithms", async () => {

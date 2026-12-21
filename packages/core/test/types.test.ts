@@ -18,7 +18,12 @@ import {
   type SigningPrivateKey,
   type SigningPublicKey,
 } from "../src/index.ts";
-import { createCryptographyProvider, testSigningKeyPairs } from "../src/deterministic.ts";
+import {
+  createCryptographyProvider,
+  ed25519SigningAlgorithm,
+  testSigningKeyPairs,
+  type IDrivenCryptographyProviderBuilder,
+} from "../src/deterministic.ts";
 
 // These tests run in the type checker (`vp check`): each @ts-expect-error must stay an error.
 
@@ -121,7 +126,7 @@ test("only a native provider's secure randomness is a marked secure source", () 
   const arranged = createCryptographyProvider().asArranged().create();
   expectTypeOf(arranged.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
   const driven = createCryptographyProvider()
-    .asDrivenBy({ randomBytes: native.secureRandomness })
+    .asDrivenBy((drive) => drive.withRandomBytes(native.secureRandomness))
     .create();
   expectTypeOf(driven.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
 
@@ -133,4 +138,25 @@ test("only a native provider's secure randomness is a marked secure source", () 
   }).toThrow(TypeError);
   expect("solidora.secureSource" in arranged.secureRandomness).toBe(false);
   expect("solidora.secureSource" in driven.secureRandomness).toBe(false);
+});
+
+test("a mode's callback must set its required inputs", () => {
+  const start = createCryptographyProvider();
+  // Type checks only: these calls would throw at runtime.
+  const typeOnly = () => {
+    // @ts-expect-error the driven callback must set a source
+    start.asDrivenBy((drive) => drive);
+    // Declarations stay in the callback, algorithm settings after the mode.
+    // @ts-expect-error
+    start.asArranged().withFixedNonce(new Uint8Array(12));
+    // @ts-expect-error
+    start.asArranged((arrange) => arrange.withSigningAlgorithm(ed25519SigningAlgorithm));
+  };
+  expectTypeOf(typeOnly).toBeFunction();
+  expectTypeOf(
+    start.asDrivenBy((drive) => drive.withRandomBytes({ generateBytes: () => new Uint8Array(0) })),
+  ).toEqualTypeOf<IDrivenCryptographyProviderBuilder>();
+  expectTypeOf(
+    start.asArranged((arrange) => arrange.withFixedNonce(new Uint8Array(12))).create(),
+  ).toEqualTypeOf<ICryptographyProvider>();
 });

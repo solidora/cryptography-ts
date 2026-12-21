@@ -19,10 +19,12 @@ const counting = (length: number) => Uint8Array.from({ length }, (_, i) => i);
 
 const keyPairs = testSigningKeyPairs;
 const provider = createCryptographyProvider()
-  .asArranged()
-  .withFixedSigningKeyPair(keyPairs.ed25519[0]!)
-  .withFixedEncryptionKey(counting(32))
-  .withNonceSequence([counting(12)])
+  .asArranged((arrange) =>
+    arrange
+      .withFixedSigningKeyPair(keyPairs.ed25519[0]!)
+      .withFixedEncryptionKey(counting(32))
+      .withNonceSequence([counting(12)]),
+  )
   .create();
 
 export const done: Promise<void> = scenario({
@@ -37,9 +39,8 @@ export const done: Promise<void> = scenario({
   },
   "ECDSA RFC 6979 golden signature": async () => {
     const ecdsa = createCryptographyProvider()
-      .asArranged()
+      .asArranged((arrange) => arrange.withFixedSigningKeyPair(keyPairs.ecdsaP256[0]!))
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-      .withFixedSigningKeyPair(keyPairs.ecdsaP256[0]!)
       .create();
     const { privateKey } = await ecdsa.signing.generateKeyPair();
     checkBytes(
@@ -61,15 +62,17 @@ export const done: Promise<void> = scenario({
   "driven by a byte source: the same golden values": async () => {
     // Each draw restarts at 0: the key is 0…31 and the nonce 0…11, as above.
     const driven = createCryptographyProvider()
-      .asDrivenBy({ randomBytes: { generateBytes: ({ length }) => counting(length) } })
+      .asDrivenBy((drive) =>
+        drive.withRandomBytes({ generateBytes: ({ length }) => counting(length) }),
+      )
       .create();
     const key = await driven.encryption.generateKey();
     const encrypted = await driven.encryption.encrypt({ key, data: "x" });
     checkBytes(encrypted.data, "3fdd7d5cb8a1854a65a382b05361a49ea9", "AES-256-GCM of x");
     const seeded = createCryptographyProvider()
-      .asDrivenBy({
-        randomBytes: { generateBytes: () => keyPairs.ed25519[0]!.privateKey.slice(16) },
-      })
+      .asDrivenBy((drive) =>
+        drive.withRandomBytes({ generateBytes: () => keyPairs.ed25519[0]!.privateKey.slice(16) }),
+      )
       .create();
     const { privateKey } = await seeded.signing.generateKeyPair();
     checkBytes(

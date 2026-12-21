@@ -79,12 +79,14 @@ import {
 
 const deterministic = () =>
   createCryptographyProvider()
-    .asArranged()
-    .withFixedRandomBytes(new Uint8Array(16))
-    .withFixedAuthenticationKey(new Uint8Array(64))
-    .withFixedEncryptionKey(new Uint8Array(32))
-    .withFixedNonce(new Uint8Array(12))
-    .withFixedSigningKeyPair(testSigningKeyPairs.ed25519[0])
+    .asArranged((arrange) =>
+      arrange
+        .withFixedRandomBytes(new Uint8Array(16))
+        .withFixedAuthenticationKey(new Uint8Array(64))
+        .withFixedEncryptionKey(new Uint8Array(32))
+        .withFixedNonce(new Uint8Array(12))
+        .withFixedSigningKeyPair(testSigningKeyPairs.ed25519[0]),
+    )
     .create();
 
 expect(await protect(deterministic(), "hello")).toEqual(await protect(deterministic(), "hello"));
@@ -160,11 +162,11 @@ With fallbacks, `signing.algorithm` throws until the algorithm is resolved: stor
 
 ## Deterministic providers
 
-`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged()` to declare each value, or `asDrivenBy({ randomBytes })` to derive them all from a byte source. The algorithm settings (`withHashAlgorithm`, `withBestEffort`, …) come after the mode.
+`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged((arrange) => …)` to declare each value, or `asDrivenBy((drive) => drive.withRandomBytes(source))` to derive them all from a byte source. A mode's inputs go in its callback; the algorithm settings (`withHashAlgorithm`, `withBestEffort`, `withUnsupportedAlgorithms`, …) come after the mode.
 
 ### Arranged
 
-Declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the builder methods.
+In the `arrange` callback, declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the methods to declare it.
 
 | Declares                                 | Fixed                        | Sequence                        |
 | ---------------------------------------- | ---------------------------- | ------------------------------- |
@@ -178,8 +180,9 @@ A Sequence returns each value once, in order. Its `whenExhausted` option says wh
 
 ```ts
 createCryptographyProvider()
-  .asArranged()
-  .withNonceSequence([nonceA, nonceB], { whenExhausted: "cycle" }) // A, B, A, B, …
+  .asArranged(
+    (arrange) => arrange.withNonceSequence([nonceA, nonceB], { whenExhausted: "cycle" }), // A, B, A, B, …
+  )
   .create();
 ```
 
@@ -191,9 +194,8 @@ import {
 } from "@solidora/cryptography/deterministic";
 
 const cryptography = createCryptographyProvider()
-  .asArranged()
+  .asArranged((arrange) => arrange.withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0]))
   .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-  .withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0])
   .create();
 const { privateKey } = await cryptography.signing.generateKeyPair();
 await cryptography.signing.sign({ privateKey, data: "" }); // the same 64 bytes on every run
@@ -201,7 +203,7 @@ await cryptography.signing.sign({ privateKey, data: "" }); // the same 64 bytes 
 
 ### Driven
 
-`asDrivenBy({ randomBytes })` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order:
+`asDrivenBy((drive) => drive.withRandomBytes(source))` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order. The source is required: a callback that doesn't set it doesn't compile.
 
 | Value                                    | Drawn                                                         |
 | ---------------------------------------- | ------------------------------------------------------------- |
@@ -216,7 +218,9 @@ The same source output gives the same keys and outputs in every solidora languag
 
 ```ts
 const cryptography = createCryptographyProvider()
-  .asDrivenBy({ randomBytes: { generateBytes: ({ length }) => mySeededBytes(length) } })
+  .asDrivenBy((drive) =>
+    drive.withRandomBytes({ generateBytes: ({ length }) => mySeededBytes(length) }),
+  )
   .create();
 const key = await cryptography.encryption.generateKey(); // the same key on every run
 ```
