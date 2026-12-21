@@ -26,16 +26,28 @@ import { subtle } from "./webcrypto.ts";
 
 /**
  * Starts a deterministic cryptography provider, for tests: pick how its values are produced.
+ * A mode's inputs are declared in its callback; the algorithm settings come after the mode.
  */
 export interface IDeterministicCryptographyProviderBuilder {
-  /** You declare every random bytes, nonce and key value the provider returns. */
-  asArranged(): IArrangedCryptographyProviderBuilder;
   /**
-   * Every random bytes, nonce and key value comes from `randomBytes`, e.g. a seeded source:
-   * the same source output gives the same values in every solidora language.
-   * @throws {TypeError} If `options.randomBytes` has no `generateBytes` method.
+   * You declare every random bytes, nonce and key value the provider returns, in `arrange`,
+   * e.g. `asArranged((arrange) => arrange.withFixedNonce(nonce))`. An undeclared value throws
+   * a `TypeError` when the provider needs it.
+   * @throws {TypeError} If `arrange` is not a function or doesn't return the object it was given.
    */
-  asDrivenBy(options: IDrivenCryptographyProviderOptions): IDrivenCryptographyProviderBuilder;
+  asArranged(
+    arrange?: (arrange: IArrangedCryptographyOptions) => IArrangedCryptographyOptions,
+  ): IArrangedCryptographyProviderBuilder;
+  /**
+   * Every random bytes, nonce and key value comes from the byte source set in `drive`, e.g.
+   * `asDrivenBy((drive) => drive.withRandomBytes(source))`: the same source output gives the
+   * same values in every solidora language.
+   * @throws {TypeError} If `drive` is not a function, doesn't return the object it was given, or
+   * sets no source.
+   */
+  asDrivenBy(
+    drive: (drive: IDrivenCryptographyOptions<false>) => IDrivenCryptographyOptions<true>,
+  ): IDrivenCryptographyProviderBuilder;
 }
 
 /** Any source of bytes, e.g. a seeded one: a deterministic provider never needs a secure one. */
@@ -44,10 +56,22 @@ export interface IRandomByteSource {
   generateBytes(options: { length: number }): Uint8Array;
 }
 
-/** The inputs of `asDrivenBy()`. */
-export interface IDrivenCryptographyProviderOptions {
-  /** Where every random bytes, nonce and key value comes from. */
-  readonly randomBytes: IRandomByteSource;
+/** Tells, in types only, whether `asDrivenBy`'s required source is set. */
+declare const sourceSet: unique symbol;
+
+/**
+ * The inputs of `asDrivenBy()`. `TSourceSet` tracks whether `withRandomBytes` was called, so a
+ * callback that forgets it doesn't compile.
+ */
+export interface IDrivenCryptographyOptions<TSourceSet extends boolean = boolean> {
+  /** Type-only: never set at runtime. */
+  readonly [sourceSet]?: TSourceSet;
+  /**
+   * Where every random bytes, nonce and key value comes from (required). Setting it again
+   * replaces it.
+   * @throws {TypeError} If `source` has no `generateBytes` method.
+   */
+  withRandomBytes(source: IRandomByteSource): IDrivenCryptographyOptions<true>;
 }
 
 /**
@@ -78,49 +102,55 @@ export interface IDrivenCryptographyProviderBuilder {
 }
 
 /**
- * Builds a deterministic cryptography provider whose values you declare. Each value that
- * replaces randomness is declared either as Fixed, the same value on every call, or as a
- * Sequence, each value once in order, then what its `whenExhausted` option says (by default one more
- * call throws a `RangeError`, so nothing is reused by accident). Declaring a value again
- * replaces its previous declaration. Hashing, authentication codes, decryption, verification,
- * import and export always run the real algorithm.
+ * The declarations of `asArranged()`. Each value that replaces randomness is declared either as
+ * Fixed, the same value on every call, or as a Sequence, each value once in order, then what its
+ * `whenExhausted` option says (by default one more call throws a `RangeError`, so nothing is
+ * reused by accident). Declaring a value again replaces its previous declaration.
  */
-export interface IArrangedCryptographyProviderBuilder {
+export interface IArrangedCryptographyOptions {
   /** Every `secureRandomness.generateBytes()` returns these bytes; the call's length must match. */
-  withFixedRandomBytes(bytes: Uint8Array): IArrangedCryptographyProviderBuilder;
+  withFixedRandomBytes(bytes: Uint8Array): IArrangedCryptographyOptions;
   /** Each `secureRandomness.generateBytes()` returns the next bytes; the call's length must match. */
   withRandomBytesSequence(
     byteArrays: readonly Uint8Array[],
     options?: ISequenceOptions,
-  ): IArrangedCryptographyProviderBuilder;
+  ): IArrangedCryptographyOptions;
   /** Every `encryption.encrypt()` uses this nonce. */
-  withFixedNonce(nonce: Uint8Array): IArrangedCryptographyProviderBuilder;
+  withFixedNonce(nonce: Uint8Array): IArrangedCryptographyOptions;
   /** Each `encryption.encrypt()` uses the next nonce. */
   withNonceSequence(
     nonces: readonly Uint8Array[],
     options?: ISequenceOptions,
-  ): IArrangedCryptographyProviderBuilder;
+  ): IArrangedCryptographyOptions;
   /** Every `encryption.generateKey()` returns a key with this raw material. */
-  withFixedEncryptionKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
+  withFixedEncryptionKey(key: Uint8Array): IArrangedCryptographyOptions;
   /** Each `encryption.generateKey()` returns a key with the next raw material. */
   withEncryptionKeySequence(
     keys: readonly Uint8Array[],
     options?: ISequenceOptions,
-  ): IArrangedCryptographyProviderBuilder;
+  ): IArrangedCryptographyOptions;
   /** Every `messageAuthentication.generateKey()` returns a key with this raw material. */
-  withFixedAuthenticationKey(key: Uint8Array): IArrangedCryptographyProviderBuilder;
+  withFixedAuthenticationKey(key: Uint8Array): IArrangedCryptographyOptions;
   /** Each `messageAuthentication.generateKey()` returns a key with the next raw material. */
   withAuthenticationKeySequence(
     keys: readonly Uint8Array[],
     options?: ISequenceOptions,
-  ): IArrangedCryptographyProviderBuilder;
+  ): IArrangedCryptographyOptions;
   /** Every `signing.generateKeyPair()` returns this key pair, e.g. from `testSigningKeyPairs`. */
-  withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): IArrangedCryptographyProviderBuilder;
+  withFixedSigningKeyPair(keyPair: ITestSigningKeyPair): IArrangedCryptographyOptions;
   /** Each `signing.generateKeyPair()` returns the next key pair. */
   withSigningKeyPairSequence(
     keyPairs: readonly ITestSigningKeyPair[],
     options?: ISequenceOptions,
-  ): IArrangedCryptographyProviderBuilder;
+  ): IArrangedCryptographyOptions;
+}
+
+/**
+ * Builds a deterministic cryptography provider whose values were declared in `asArranged()`.
+ * Hashing, authentication codes, decryption, verification, import and export always run the
+ * real algorithm.
+ */
+export interface IArrangedCryptographyProviderBuilder {
   /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
   withHashAlgorithm(algorithm: IHashAlgorithm): IArrangedCryptographyProviderBuilder;
   /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
@@ -134,7 +164,7 @@ export interface IArrangedCryptographyProviderBuilder {
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
   ): IArrangedCryptographyProviderBuilder;
   /**
-   * Builds the provider.
+   * Builds the provider. Each provider reads every declaration from its first value.
    * @throws {TypeError} If the runtime has no `crypto.subtle` and `crypto.getRandomValues`.
    */
   create(): ICryptographyProvider;
@@ -381,16 +411,13 @@ abstract class DeterministicBuilder extends AlgorithmsBuilder {
   }
 }
 
-class ArrangedCryptographyProviderBuilder
-  extends DeterministicBuilder
-  implements IArrangedCryptographyProviderBuilder
-{
-  #declarations: Declarations = {};
+class ArrangedCryptographyOptions implements IArrangedCryptographyOptions {
+  readonly declarations: Declarations = {};
 
   /** Declares a Fixed value: a one-value Sequence that repeats it. */
   #declareFixed<K extends keyof Declarations>(role: K, value: ValueOf<K>): this {
     const declaration = declareSequence(roleNames[role], [value], { whenExhausted: "repeatLast" });
-    this.#declarations[role] = declaration as Declarations[K];
+    this.declarations[role] = declaration as Declarations[K];
     return this;
   }
 
@@ -404,7 +431,7 @@ class ArrangedCryptographyProviderBuilder
     const { values: given, whenExhausted } = declareSequence(roleName, values, options);
     const checked = given.map((value, index) => check(value, `${roleName} [${index}]`));
     const declaration = declareSequence(roleName, checked, { whenExhausted });
-    this.#declarations[role] = declaration as Declarations[K];
+    this.declarations[role] = declaration as Declarations[K];
     return this;
   }
 
@@ -450,6 +477,43 @@ class ArrangedCryptographyProviderBuilder
   ): this {
     return this.#declareSequence("signingKeyPair", keyPairs, options, assertKeyPair);
   }
+}
+
+class DrivenCryptographyOptions implements IDrivenCryptographyOptions<true> {
+  source?: IRandomByteSource;
+
+  withRandomBytes(source: IRandomByteSource): this {
+    if (typeof source?.generateBytes !== "function") {
+      throw new TypeError(
+        "withRandomBytes() needs a source with a generateBytes({ length }) method",
+      );
+    }
+    this.source = source;
+    return this;
+  }
+}
+
+/** Runs a mode's callback on fresh options and checks it hands them back. */
+function configured<T>(mode: string, configure: (options: T) => unknown, options: T): T {
+  if (typeof configure !== "function") {
+    throw new TypeError(`${mode} takes a callback, e.g. ${mode}((options) => options.with…())`);
+  }
+  if (configure(options) !== options) {
+    throw new TypeError(`${mode}'s callback must return the object it was given`);
+  }
+  return options;
+}
+
+class ArrangedCryptographyProviderBuilder
+  extends DeterministicBuilder
+  implements IArrangedCryptographyProviderBuilder
+{
+  readonly #declarations: Declarations;
+
+  constructor(declarations: Declarations) {
+    super();
+    this.#declarations = declarations;
+  }
 
   protected values(): DeterministicValues {
     return arrangedValues(readersOf(this.#declarations));
@@ -462,16 +526,9 @@ class DrivenCryptographyProviderBuilder
 {
   readonly #source: IRandomByteSource;
 
-  constructor(options: IDrivenCryptographyProviderOptions) {
+  constructor(source: IRandomByteSource) {
     super();
-    if (typeof options !== "object" || options === null) {
-      throw new TypeError("asDrivenBy takes an options object, e.g. { randomBytes }");
-    }
-    const { randomBytes } = options;
-    if (typeof randomBytes?.generateBytes !== "function") {
-      throw new TypeError("asDrivenBy() needs randomBytes with a generateBytes({ length }) method");
-    }
-    this.#source = randomBytes;
+    this.#source = source;
   }
 
   protected values(): DeterministicValues {
@@ -480,14 +537,32 @@ class DrivenCryptographyProviderBuilder
 }
 
 /**
- * Starts building a deterministic cryptography provider, for tests: pick a mode, `asArranged()`
- * to declare the bytes, nonces and keys it returns, or `asDrivenBy({ randomBytes })` to derive
- * them from a byte source; everything else runs the real algorithms. ECDSA P-256 signatures
- * follow RFC 6979, so they are reproducible too.
+ * Starts building a deterministic cryptography provider, for tests: pick a mode,
+ * `asArranged((arrange) => …)` to declare the bytes, nonces and keys it returns, or
+ * `asDrivenBy((drive) => drive.withRandomBytes(source))` to derive them from a byte source;
+ * everything else runs the real algorithms. ECDSA P-256 signatures follow RFC 6979, so they are
+ * reproducible too.
  */
 export function createDeterministicCryptographyProvider(): IDeterministicCryptographyProviderBuilder {
   return {
-    asArranged: () => new ArrangedCryptographyProviderBuilder(),
-    asDrivenBy: (options) => new DrivenCryptographyProviderBuilder(options),
+    asArranged: (arrange = (options) => options) => {
+      const options = configured<ArrangedCryptographyOptions>(
+        "asArranged",
+        arrange,
+        new ArrangedCryptographyOptions(),
+      );
+      return new ArrangedCryptographyProviderBuilder(options.declarations);
+    },
+    asDrivenBy: (drive) => {
+      const { source } = configured<DrivenCryptographyOptions>(
+        "asDrivenBy",
+        drive,
+        new DrivenCryptographyOptions(),
+      );
+      if (source === undefined) {
+        throw new TypeError("asDrivenBy() needs a source: call drive.withRandomBytes(source)");
+      }
+      return new DrivenCryptographyProviderBuilder(source);
+    },
   };
 }

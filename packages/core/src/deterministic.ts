@@ -19,7 +19,8 @@ export type {
   IArrangedCryptographyProviderBuilder,
   IDeterministicCryptographyProviderBuilder,
   IDrivenCryptographyProviderBuilder,
-  IDrivenCryptographyProviderOptions,
+  IDrivenCryptographyOptions,
+  IArrangedCryptographyOptions,
   IRandomByteSource,
 } from "./deterministic-builder.ts";
 export type { ISequenceOptions, SequenceExhaustionBehavior } from "@solidora/core";
