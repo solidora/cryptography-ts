@@ -6,13 +6,13 @@ import {
   ed25519SigningAlgorithm,
   sha512HashAlgorithm,
   testSigningKeyPairs,
-  type IRandomByteSource,
+  type IRandomByteGenerator,
 } from "../src/deterministic.ts";
 import { createCryptographyProvider as createSystem } from "../src/index.ts";
 import { hex, unhex } from "./helpers.ts";
 
 /** A source counting 0, 1, 2, … across calls, recording each requested length. */
-function countingSource(): IRandomByteSource & { lengths: number[] } {
+function countingSource(): IRandomByteGenerator & { lengths: number[] } {
   let next = 0;
   const lengths: number[] = [];
   return {
@@ -25,12 +25,12 @@ function countingSource(): IRandomByteSource & { lengths: number[] } {
 }
 
 /** A source returning `draws` in order. */
-const replaying = (...draws: Uint8Array[]): IRandomByteSource => ({
+const replaying = (...draws: Uint8Array[]): IRandomByteGenerator => ({
   generateBytes: () => draws.shift() ?? new Uint8Array(0),
 });
 
-const driven = (randomBytes: IRandomByteSource) =>
-  createCryptographyProvider().asDrivenBy((drive) => drive.withRandomBytes(randomBytes));
+const driven = (randomBytes: IRandomByteGenerator) =>
+  createCryptographyProvider().asDrivenBy((drive) => drive.withSource(randomBytes));
 
 describe("asDrivenBy", () => {
   test("draws random bytes and nonces from the source, one call each", async () => {
@@ -145,19 +145,17 @@ describe("asDrivenBy", () => {
       new TypeError("asDrivenBy's callback must return the object it was given"),
     );
     expect(() => start.asDrivenBy(((drive: unknown) => drive) as never)).toThrow(
-      new TypeError("asDrivenBy() needs a source: call drive.withRandomBytes(source)"),
+      new TypeError("asDrivenBy() needs a source: call drive.withSource(source)"),
     );
-    expect(() => start.asDrivenBy((drive) => drive.withRandomBytes({} as never))).toThrow(
-      new TypeError("withRandomBytes() needs a source with a generateBytes({ length }) method"),
+    expect(() => start.asDrivenBy((drive) => drive.withSource({} as never))).toThrow(
+      new TypeError("withSource() needs a source with a generateBytes({ length }) method"),
     );
   });
 
   test("takes the last source set", () => {
     const provider = createCryptographyProvider()
       .asDrivenBy((drive) =>
-        drive
-          .withRandomBytes(replaying(Uint8Array.of(1)))
-          .withRandomBytes(replaying(Uint8Array.of(2))),
+        drive.withSource(replaying(Uint8Array.of(1))).withSource(replaying(Uint8Array.of(2))),
       )
       .create();
     expect(provider.secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(2));

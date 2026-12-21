@@ -5,8 +5,6 @@ import {
   type EncryptionKey,
   type Exportable,
   type ICryptographyProvider,
-  type INativeCryptographyProvider,
-  type ISecureRandomSource,
   type IDecrypter,
   type IEncrypted,
   type IEncrypter,
@@ -23,12 +21,13 @@ import {
   ed25519SigningAlgorithm,
   testSigningKeyPairs,
   type IDrivenCryptographyProviderBuilder,
+  type IRandomByteGenerator,
 } from "../src/deterministic.ts";
 
 // These tests run in the type checker (`vp check`): each @ts-expect-error must stay an error.
 
-test("the native builder creates a native provider, deterministic ones a plain provider", () => {
-  expectTypeOf(createSystem().asNative().create()).toEqualTypeOf<INativeCryptographyProvider>();
+test("every builder creates a plain provider", () => {
+  expectTypeOf(createSystem().asNative().create()).toEqualTypeOf<ICryptographyProvider>();
   expectTypeOf(
     createCryptographyProvider().asArranged().create(),
   ).toEqualTypeOf<ICryptographyProvider>();
@@ -118,26 +117,14 @@ test("test key pairs are readonly lists", () => {
   expect(() => testSigningKeyPairs.ed25519.push(testSigningKeyPairs.ed25519[0]!)).not.toThrow();
 });
 
-test("only a native provider's secure randomness is a marked secure source", () => {
+test("any provider's secure randomness can drive a deterministic provider", () => {
   const native = createSystem().asNative().create();
-  expectTypeOf(native).toEqualTypeOf<INativeCryptographyProvider>();
-  expectTypeOf(native).toMatchTypeOf<ICryptographyProvider>();
-  expectTypeOf(native.secureRandomness).toMatchTypeOf<ISecureRandomSource>();
-  const arranged = createCryptographyProvider().asArranged().create();
-  expectTypeOf(arranged.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
-  const driven = createCryptographyProvider()
-    .asDrivenBy((drive) => drive.withRandomBytes(native.secureRandomness))
-    .create();
-  expectTypeOf(driven.secureRandomness).not.toMatchTypeOf<ISecureRandomSource>();
-
-  expect(native.secureRandomness["solidora.secureSource"]).toBe(true);
   expect(Object.keys(native.secureRandomness)).toEqual(["generateBytes"]);
-  expect(() => {
-    (native.secureRandomness as { "solidora.secureSource": boolean })["solidora.secureSource"] =
-      false;
-  }).toThrow(TypeError);
-  expect("solidora.secureSource" in arranged.secureRandomness).toBe(false);
-  expect("solidora.secureSource" in driven.secureRandomness).toBe(false);
+  const driven = createCryptographyProvider()
+    .asDrivenBy((drive) => drive.withSource(native.secureRandomness))
+    .create();
+  expectTypeOf(driven.secureRandomness).toExtend<IRandomByteGenerator>();
+  expect("solidora.secureSource" in native.secureRandomness).toBe(false);
 });
 
 test("a mode's callback must set its required inputs", () => {
@@ -154,7 +141,7 @@ test("a mode's callback must set its required inputs", () => {
   };
   expectTypeOf(typeOnly).toBeFunction();
   expectTypeOf(
-    start.asDrivenBy((drive) => drive.withRandomBytes({ generateBytes: () => new Uint8Array(0) })),
+    start.asDrivenBy((drive) => drive.withSource({ generateBytes: () => new Uint8Array(0) })),
   ).toEqualTypeOf<IDrivenCryptographyProviderBuilder>();
   expectTypeOf(
     start.asArranged((arrange) => arrange.withFixedNonce(new Uint8Array(12))).create(),

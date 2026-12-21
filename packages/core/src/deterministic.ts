@@ -21,9 +21,13 @@ export type {
   IDrivenCryptographyProviderBuilder,
   IDrivenCryptographyOptions,
   IArrangedCryptographyOptions,
-  IRandomByteSource,
+  ISourceDrivenCryptographyOptions,
 } from "./deterministic-builder.ts";
-export type { ISequenceOptions, SequenceExhaustionBehavior } from "@solidora/core";
+export type {
+  IRandomByteGenerator,
+  ISequenceOptions,
+  SequenceExhaustionBehavior,
+} from "@solidora/core";
 export { testSigningKeyPairs } from "./test-key-pairs.ts";
 export type { ITestSigningKeyPair, ITestSigningKeyPairs } from "./test-key-pairs.ts";
 export type * from "./types.ts";

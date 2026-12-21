@@ -1,7 +1,4 @@
-import type {
-  ISecureRandomByteGenerator as ICoreSecureRandomByteGenerator,
-  ISecureRandomSource,
-} from "@solidora/core";
+import type { ISecureRandomByteGenerator as ICoreSecureRandomByteGenerator } from "@solidora/core";
 
 /**
  * Bytes, or a string encoded as UTF-8 with no Unicode normalization: "é" as one code point and
@@ -197,17 +194,6 @@ export interface ISecureRandomByteGenerator extends ICoreSecureRandomByteGenerat
 
 /** The secure randomness group of a provider. */
 export interface ISecureRandomness extends ISecureRandomByteGenerator {}
-
-/**
- * Bytes from the platform's CSPRNG, marked so: only a native provider's `secureRandomness`
- * carries the mark, so a deterministic provider's bytes never pass for secure ones. Type a
- * parameter with it where only real secure bytes may come in, e.g. a secure random provider.
- * Defined in `@solidora/core`, re-exported here.
- */
-export type { ISecureRandomSource } from "@solidora/core";
-
-/** The secure randomness group of a native provider: also a marked `ISecureRandomSource`. */
-export interface INativeSecureRandomness extends ISecureRandomness, ISecureRandomSource {}
 
 // Roles: hashing ------------------------------------------------------------------------------
 
@@ -467,16 +453,6 @@ export interface ICryptographyProvider {
    * @throws {UnsupportedAlgorithmError} If an algorithm and all its fallbacks are unsupported.
    */
   assertUsable(): Promise<void>;
-}
-
-/**
- * A native provider, as `createCryptographyProvider().asNative().create()` returns it: its
- * `secureRandomness` is a marked `ISecureRandomSource`. Code that uses a provider should still
- * take an `ICryptographyProvider`, so tests can pass a deterministic one.
- */
-export interface INativeCryptographyProvider extends ICryptographyProvider {
-  /** Secure randomness from the platform's CSPRNG. */
-  readonly secureRandomness: INativeSecureRandomness;
 }
 
 /** Fallbacks tried in order when the configured algorithm is unsupported. Default: none. */

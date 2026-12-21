@@ -1,4 +1,3 @@
-import { markAsSecureRandomSource } from "@solidora/core/internal";
 import {
   aesGcm256EncryptionAlgorithm,
   ed25519SigningAlgorithm,
@@ -14,7 +13,6 @@ import type {
   IBestEffort,
   ICryptographyProvider,
   IEncryptionAlgorithm,
-  INativeCryptographyProvider,
   IHashAlgorithm,
   ISigningAlgorithm,
 } from "./types.ts";
@@ -41,7 +39,7 @@ export interface INativeCryptographyProviderBuilder {
    * `assertUsable()`.
    * @throws {TypeError} If the runtime has no `crypto.subtle` and `crypto.getRandomValues`.
    */
-  create(): INativeCryptographyProvider;
+  create(): ICryptographyProvider;
 }
 
 /** The configuration every builder starts from. */
@@ -125,12 +123,9 @@ class NativeCryptographyProviderBuilder
   extends AlgorithmsBuilder
   implements INativeCryptographyProviderBuilder
 {
-  create(): INativeCryptographyProvider {
+  create(): ICryptographyProvider {
     assertWebCrypto();
-    const provider = new CryptographyProvider({ ...this.configuration }, systemSources);
-    // The mark that tells real secure bytes apart: set here only, never on a deterministic provider.
-    markAsSecureRandomSource(provider.secureRandomness);
-    return provider as unknown as INativeCryptographyProvider;
+    return new CryptographyProvider({ ...this.configuration }, systemSources);
   }
 }
 

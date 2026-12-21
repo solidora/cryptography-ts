@@ -4,6 +4,7 @@ import {
   type ISequenceDeclaration,
   type ISequenceOptions,
   type ISequenceReader,
+  type IRandomByteGenerator,
 } from "@solidora/core";
 import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
@@ -40,38 +41,38 @@ export interface IDeterministicCryptographyProviderBuilder {
   ): IArrangedCryptographyProviderBuilder;
   /**
    * Every random bytes, nonce and key value comes from the byte source set in `drive`, e.g.
-   * `asDrivenBy((drive) => drive.withRandomBytes(source))`: the same source output gives the
+   * `asDrivenBy((drive) => drive.withSource(source))`: the same source output gives the
    * same values in every solidora language.
    * @throws {TypeError} If `drive` is not a function, doesn't return the object it was given, or
    * sets no source.
    */
   asDrivenBy(
-    drive: (drive: IDrivenCryptographyOptions<false>) => IDrivenCryptographyOptions<true>,
+    drive: (drive: IDrivenCryptographyOptions) => ISourceDrivenCryptographyOptions,
   ): IDrivenCryptographyProviderBuilder;
 }
 
-/** Any source of bytes, e.g. a seeded one: a deterministic provider never needs a secure one. */
-export interface IRandomByteSource {
-  /** Returns `length` bytes. */
-  generateBytes(options: { length: number }): Uint8Array;
-}
+/** Tells, in types only, which state `asDrivenBy()`'s options are in. */
+declare const driveState: unique symbol;
 
-/** Tells, in types only, whether `asDrivenBy`'s required source is set. */
-declare const sourceSet: unique symbol;
-
-/**
- * The inputs of `asDrivenBy()`. `TSourceSet` tracks whether `withRandomBytes` was called, so a
- * callback that forgets it doesn't compile.
- */
-export interface IDrivenCryptographyOptions<TSourceSet extends boolean = boolean> {
-  /** Type-only: never set at runtime. */
-  readonly [sourceSet]?: TSourceSet;
+/** `asDrivenBy()`'s options, before `withSource()` is called: a callback must call it. */
+export interface IDrivenCryptographyOptions {
+  /** Type-only mark: never set at runtime. */
+  readonly [driveState]?: "none";
   /**
-   * Where every random bytes, nonce and key value comes from (required). Setting it again
-   * replaces it.
+   * Where every random bytes, nonce and key value comes from (required), e.g. a seeded source or
+   * the `secureRandomness` of another deterministic provider. Give a deterministic source: a
+   * native one makes the values non-deterministic. Setting it again replaces it.
    * @throws {TypeError} If `source` has no `generateBytes` method.
    */
-  withRandomBytes(source: IRandomByteSource): IDrivenCryptographyOptions<true>;
+  withSource(source: IRandomByteGenerator): ISourceDrivenCryptographyOptions;
+}
+
+/** `asDrivenBy()` once `withSource()` was called: complete. */
+export interface ISourceDrivenCryptographyOptions {
+  /** Type-only mark: never set at runtime. */
+  readonly [driveState]?: "source";
+  /** {@inheritDoc IDrivenCryptographyOptions.withSource} */
+  withSource(source: IRandomByteGenerator): ISourceDrivenCryptographyOptions;
 }
 
 /**
@@ -315,7 +316,7 @@ function arrangedValues(readers: Readers): DeterministicValues {
  * `keyBytes`, authentication keys of `authenticationKeyBits / 8`, and signing key pairs as
  * `deriveSigningKeyPair` describes.
  */
-function drivenValues(source: IRandomByteSource): DeterministicValues {
+function drivenValues(source: IRandomByteGenerator): DeterministicValues {
   const draw = (length: number): Uint8Array => {
     const bytes: unknown = source.generateBytes({ length });
     if (!(bytes instanceof Uint8Array) || bytes.length !== length) {
@@ -479,14 +480,12 @@ class ArrangedCryptographyOptions implements IArrangedCryptographyOptions {
   }
 }
 
-class DrivenCryptographyOptions implements IDrivenCryptographyOptions<true> {
-  source?: IRandomByteSource;
+class DrivenCryptographyOptions implements ISourceDrivenCryptographyOptions {
+  source?: IRandomByteGenerator;
 
-  withRandomBytes(source: IRandomByteSource): this {
+  withSource(source: IRandomByteGenerator): this {
     if (typeof source?.generateBytes !== "function") {
-      throw new TypeError(
-        "withRandomBytes() needs a source with a generateBytes({ length }) method",
-      );
+      throw new TypeError("withSource() needs a source with a generateBytes({ length }) method");
     }
     this.source = source;
     return this;
@@ -524,9 +523,9 @@ class DrivenCryptographyProviderBuilder
   extends DeterministicBuilder
   implements IDrivenCryptographyProviderBuilder
 {
-  readonly #source: IRandomByteSource;
+  readonly #source: IRandomByteGenerator;
 
-  constructor(source: IRandomByteSource) {
+  constructor(source: IRandomByteGenerator) {
     super();
     this.#source = source;
   }
@@ -539,7 +538,7 @@ class DrivenCryptographyProviderBuilder
 /**
  * Starts building a deterministic cryptography provider, for tests: pick a mode,
  * `asArranged((arrange) => …)` to declare the bytes, nonces and keys it returns, or
- * `asDrivenBy((drive) => drive.withRandomBytes(source))` to derive them from a byte source;
+ * `asDrivenBy((drive) => drive.withSource(source))` to derive them from a byte source;
  * everything else runs the real algorithms. ECDSA P-256 signatures follow RFC 6979, so they are
  * reproducible too.
  */
@@ -560,7 +559,7 @@ export function createDeterministicCryptographyProvider(): IDeterministicCryptog
         new DrivenCryptographyOptions(),
       );
       if (source === undefined) {
-        throw new TypeError("asDrivenBy() needs a source: call drive.withRandomBytes(source)");
+        throw new TypeError("asDrivenBy() needs a source: call drive.withSource(source)");
       }
       return new DrivenCryptographyProviderBuilder(source);
     },
