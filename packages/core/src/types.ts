@@ -1,3 +1,8 @@
+import type {
+  ISecureRandomByteGenerator as ICoreSecureRandomByteGenerator,
+  ISecureRandomSource,
+} from "@solidora/core";
+
 /**
  * Bytes, or a string encoded as UTF-8 with no Unicode normalization: "é" as one code point and
  * as "e" followed by a combining accent give different bytes, as in every language.
@@ -182,7 +187,7 @@ export interface ISigningAlgorithm {
 // Roles: secure randomness ---------------------------------------------------------------------
 
 /** Draws secure random bytes, from the platform's CSPRNG only (never `Math.random`). */
-export interface ISecureRandomByteGenerator {
+export interface ISecureRandomByteGenerator extends ICoreSecureRandomByteGenerator {
   /**
    * Draws `length` bytes, any length: drawn in 64 KiB chunks, WebCrypto's limit per call.
    * @throws {RangeError} If `length` is not a safe integer of at least 0.
@@ -197,11 +202,9 @@ export interface ISecureRandomness extends ISecureRandomByteGenerator {}
  * Bytes from the platform's CSPRNG, marked so: only a native provider's `secureRandomness`
  * carries the mark, so a deterministic provider's bytes never pass for secure ones. Type a
  * parameter with it where only real secure bytes may come in, e.g. a secure random provider.
+ * Defined in `@solidora/core`, re-exported here.
  */
-export interface ISecureRandomSource extends ISecureRandomByteGenerator {
-  /** Always `true`; set on native providers only. */
-  readonly "solidora.secureSource": true;
-}
+export type { ISecureRandomSource } from "@solidora/core";
 
 /** The secure randomness group of a native provider: also a marked `ISecureRandomSource`. */
 export interface INativeSecureRandomness extends ISecureRandomness, ISecureRandomSource {}

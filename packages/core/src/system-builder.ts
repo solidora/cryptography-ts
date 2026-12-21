@@ -1,3 +1,4 @@
+import { markAsSecureRandomSource } from "@solidora/core/internal";
 import {
   aesGcm256EncryptionAlgorithm,
   ed25519SigningAlgorithm,
@@ -128,7 +129,7 @@ class NativeCryptographyProviderBuilder
     assertWebCrypto();
     const provider = new CryptographyProvider({ ...this.configuration }, systemSources);
     // The mark that tells real secure bytes apart: set here only, never on a deterministic provider.
-    Object.defineProperty(provider.secureRandomness, "solidora.secureSource", { value: true });
+    markAsSecureRandomSource(provider.secureRandomness);
     return provider as unknown as INativeCryptographyProvider;
   }
 }

@@ -2,7 +2,7 @@
   "name": "@solidora/cryptography",
   "version": "0.1.0",
   "imports": {
-    "@solidora/core": "jsr:@solidora/core@^0.1.1"
+    "@solidora/core": "jsr:@solidora/core@^0.1.2"
   },
   "exports": {
     ".": "./src/index.ts",
