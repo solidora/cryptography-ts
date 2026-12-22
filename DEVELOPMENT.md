@@ -29,7 +29,16 @@ vp install
 | `vp run verify-packages` | Pack every publishable package and check the tarball (needs a build first)        |
 | `vp run fetch-specs`     | Fetch the cross-language golden values the tests compare against                  |
 | `vp run fallow`          | Analyze code quality from the coverage report                                     |
+| `vp run bench`           | Run the benchmarks of `packages/*/bench`                                          |
 | `vp run ready`           | The full local gate: build, check, verify, e2e, TypeScript floor, tests, mutation |
+
+## Benchmarks
+
+`packages/*/bench/*.bench.ts` holds Vitest benchmarks. [CodSpeed](https://codspeed.io) runs them in
+CPU simulation on every pull request and push to main (`.github/workflows/codspeed.yml`) and
+reports the changes on the pull request. `vp run bench` runs them locally with plain Vitest
+timings; `codspeed run -m simulation -- vp run bench` measures them as CI does (needs the
+[CodSpeed CLI](https://codspeed.io/docs/cli)).
 
 ## Local gate
 
