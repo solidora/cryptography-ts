@@ -15,6 +15,7 @@
     "fetch-specs": "node scripts/fetch-specs.ts"
   },
   "devDependencies": {
+    "@codspeed/vitest-plugin": "^6.1.1",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "fallow": "^3.53.0",
