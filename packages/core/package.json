@@ -20,7 +20,7 @@
     "typescript",
     "webcrypto"
   ],
-  "homepage": "https://github.com/solidora/cryptography-ts#readme",
+  "homepage": "https://solidora.github.io/",
   "bugs": {
     "url": "https://github.com/solidora/cryptography-ts/issues"
   },
