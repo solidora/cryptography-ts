@@ -1,5 +1,6 @@
 # @solidora/cryptography
 
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/github/solidora/cryptography-ts/tree/main/playground)
 [![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/solidora/cryptography-ts?utm_source=badge)
 
 ## Solid cryptography. Own keys. Better tests.
