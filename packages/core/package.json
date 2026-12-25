@@ -65,7 +65,7 @@
     "check": "vp check && deno publish --dry-run --allow-dirty && node ../../scripts/check-docs.ts"
   },
   "dependencies": {
-    "@solidora/core": "^0.1.3"
+    "@solidora/core": "^0.2.0"
   },
   "engines": {
     "bun": ">=1.1.27",
