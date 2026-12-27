@@ -9,11 +9,33 @@
   <a href="https://solidora.github.io"><img alt="Solidora" src="https://solidora.github.io/solidora-mark.svg" height="128"></a>
 </p>
 
-`@solidora/cryptography` makes cryptography an injectable dependency. Code that hashes, authenticates, encrypts or signs receives a provider instead of calling `crypto.subtle` directly. WebCrypto in production. Deterministic in tests: declared keys and nonces, reproducible signatures.
+## Solid cryptography. Own keys. Better tests.
 
-ESM and CommonJS, tree-shakable, for Node, browsers, Deno, Bun and Workers.
+`@solidora/cryptography` is a plain and DI-friendly object that replaces direct calls to `crypto.subtle` or `crypto.getRandomValues()`: hash, authenticate, encrypt, sign and generate random bytes.
+
+WebCrypto in production, fully deterministic in tests.  
+ESM and CommonJS, for Node, browsers, Deno, Bun and Workers.
 
 **`@solidora/cryptography` is still in a PRE-MAJOR version and subject to BREAKING CHANGES; use it with caution!**
+
+## Philosophy
+
+`@solidora/cryptography` makes cryptography an explicit, injectable dependency: a single object that groups random bytes, hashing, message authentication, encryption and signing, swappable per call site.
+
+Keys and nonces are scoped per call site and never leak into unrelated code, making tests deterministic by design. In a test, only the source of randomness is replaced: the algorithms are the real ones, so what your test encrypts can really be decrypted. No global patch, no restore or cleanup step.
+
+Your code says what it needs ("encrypt this with that key") instead of how to compute it, and a test compares the whole result instead of ignoring the parts that change on every run.
+
+## Features
+
+- **Several modes**: native, arranged (keys and nonces you declare), and driven by a byte source - same API for production and tests.
+- **Ready-to-use defaults**: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519, with SHA-384, SHA-512 and ECDSA P-256 as alternatives.
+- **Safe nonces**: `encrypt` draws a fresh nonce and returns it with the data.
+- **Typed keys**: a key of the wrong kind doesn't compile, and neither does exporting a key that isn't exportable.
+- **No silent fallback**: an unsupported algorithm throws, unless you list the ones you accept instead.
+- **Reproducible signatures**: Ed25519 and ECDSA signatures are the same on every run in tests.
+- **Narrow interfaces**: code can ask for only what it uses. A service that only gets an `ISignatureVerifier` can never sign.
+- **Tree-shakable**: no deterministic cryptography providers bundled when not imported.
 
 ## Install
 
@@ -25,214 +47,166 @@ npm install @solidora/cryptography
 deno add jsr:@solidora/cryptography
 ```
 
-## Quick start
+## Usage
 
-```ts
-import { createCryptographyProvider, type ICryptographyProvider } from "@solidora/cryptography";
-
-async function protect(cryptography: ICryptographyProvider, message: string) {
-  const id = cryptography.secureRandomness.generateBytes({ length: 16 });
-  const digest = await cryptography.hashing.hash({ data: message });
-
-  const authenticationKey = await cryptography.messageAuthentication.generateKey();
-  const code = await cryptography.messageAuthentication.create({
-    key: authenticationKey,
-    data: message,
-  });
-
-  const encryptionKey = await cryptography.encryption.generateKey();
-  const encrypted = await cryptography.encryption.encrypt({ key: encryptionKey, data: message });
-
-  const { privateKey, publicKey } = await cryptography.signing.generateKeyPair();
-  const signature = await cryptography.signing.sign({ privateKey, data: message });
-
-  return {
-    id,
-    digest,
-    code,
-    encrypted,
-    signature,
-    authentic: await cryptography.messageAuthentication.verify({
-      key: authenticationKey,
-      data: message,
-      code,
-    }),
-    decrypted: await cryptography.encryption.decrypt({ key: encryptionKey, encrypted }),
-    signed: await cryptography.signing.verify({ publicKey, data: message, signature }),
-  };
-}
-
-const result = await protect(createCryptographyProvider().asNative().create(), "hello");
-```
-
-In tests, a deterministic provider declares the bytes, keys and nonce, so every output is the same on every run:
-
-```ts
+```typescript
+// PROD: import the default production cryptography provider
 import {
   createCryptographyProvider,
-  testSigningKeyPairs,
-} from "@solidora/cryptography/deterministic";
-
-const deterministic = () =>
-  createCryptographyProvider()
-    .asArranged((arrange) =>
-      arrange
-        .withFixedRandomBytes(new Uint8Array(16))
-        .withFixedAuthenticationKey(new Uint8Array(64))
-        .withFixedEncryptionKey(new Uint8Array(32))
-        .withFixedNonce(new Uint8Array(12))
-        .withFixedSigningKeyPair(testSigningKeyPairs.ed25519[0]),
-    )
-    .create();
-
-expect(await protect(deterministic(), "hello")).toEqual(await protect(deterministic(), "hello"));
-```
-
-## API
-
-`createCryptographyProvider().asNative()` builds a provider on the runtime's WebCrypto. The provider is grouped by role: `secureRandomness`, `hashing`, `messageAuthentication`, `encryption` and `signing`. Every method takes one options object. Each action also has its own interface (`ISecureRandomByteGenerator`, `IHasher`, `IEncrypter`, `IDecrypter`, `ISigner`, `ISignatureVerifier`, …), so code asks for only what it uses: a service that only verifies signatures can never sign. Inputs are a `Uint8Array` or a string, encoded as UTF-8 with no normalization; a string holding a lone surrogate is a `TypeError`.
-
-| Group                   | Methods                                                                                                           | Default          |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `secureRandomness`      | `generateBytes({ length })`                                                                                       | WebCrypto CSPRNG |
-| `hashing`               | `hash({ data })`                                                                                                  | SHA-256          |
-| `messageAuthentication` | `create`, `verify`, `generateKey`, `importKey`, `exportKey`                                                       | HMAC-SHA-256     |
-| `encryption`            | `encrypt`, `decrypt`, `generateKey`, `importKey`, `exportKey`                                                     | AES-256-GCM      |
-| `signing`               | `sign`, `verify`, `generateKeyPair`, `importPublicKey`, `importPrivateKey`, `exportPublicKey`, `exportPrivateKey` | Ed25519          |
-
-`secureRandomness.generateBytes` has no size limit: it draws in 64 KiB chunks, the most `crypto.getRandomValues` accepts in one call.
-
-### Encryption
-
-`encrypt({ key, data, additionalData? })` draws a fresh 12-byte nonce and returns `{ nonce, data }`; the nonce is not secret and travels with the data, which ends with the 16-byte authentication tag. `additionalData` is the AEAD "associated data": authenticated but not encrypted, and `decrypt` needs the same value. `decrypt` throws a `DecryptionError` when the data, key, nonce or associated data don't match.
-
-### Keys
-
-Keys are typed by role (`EncryptionKey`, `AuthenticationKey`, `SigningPrivateKey`, `SigningPublicKey`), so an encryption key passed to `messageAuthentication.create` is a compile error. Keys are not exportable unless generated or imported with `{ exportable: true }`, which types them as `Exportable<K>`; exporting any other key is a compile error, and a `TypeError` at runtime. Public keys are always exportable.
-
-| Group                   | Import / export formats                                           |
-| ----------------------- | ----------------------------------------------------------------- |
-| `messageAuthentication` | `raw`, `jwk`                                                      |
-| `encryption`            | `raw` (32 bytes), `jwk`                                           |
-| `signing`, public keys  | `raw` (Ed25519: 32 bytes; ECDSA: 65, uncompressed), `spki`, `jwk` |
-| `signing`, private keys | `pkcs8`, `jwk`                                                    |
-
-JWK imports check `kty`, `crv` and `alg`, and ignore `ext` and `key_ops`: your own options decide. Ed25519 JWKs are accepted with `alg` `"Ed25519"`, `"EdDSA"` or none, as runtimes differ; exports always write the canonical `alg` (`Ed25519`, `ES256`, `A256GCM`, `HS256`).
-
-### Algorithms
-
-Each group exposes its algorithm as a readonly `algorithm` object with a `name`. The builder swaps them:
-
-```ts
-import {
-  createCryptographyProvider,
-  ecdsaP256SigningAlgorithm,
-  sha512HashAlgorithm,
+  type EncryptionKey,
+  type ICryptographyProvider,
 } from "@solidora/cryptography";
 
-const cryptography = createCryptographyProvider()
-  .asNative()
-  .withHashAlgorithm(sha512HashAlgorithm) // also HMAC-SHA-512
-  .withSigningAlgorithm(ecdsaP256SigningAlgorithm) // JWT ES256
-  .create();
+class NoteVault {
+  constructor(
+    private readonly cryptography: ICryptographyProvider,
+    private readonly key: EncryptionKey,
+  ) {}
+
+  seal(note: string) {
+    return this.cryptography.encryption.encrypt({ key: this.key, data: note });
+  }
+}
+
+// create a production cryptography provider
+const cryptography = createCryptographyProvider().asNative().create();
+const key = await cryptography.encryption.generateKey();
+const vault = new NoteVault(cryptography, key);
 ```
 
-Available: `sha256HashAlgorithm`, `sha384HashAlgorithm`, `sha512HashAlgorithm`, `aesGcm256EncryptionAlgorithm`, `ed25519SigningAlgorithm` and `ecdsaP256SigningAlgorithm`. ECDSA signatures are 64-byte `r || s`, always low-S.
+```typescript
+// TEST: import the deterministic cryptography provider
+import { createCryptographyProvider } from "@solidora/cryptography/deterministic";
 
-### Unsupported algorithms
+it("seals a note with a fresh nonce", async () => {
+  const nonce = new Uint8Array(12).fill(7);
+  // create a deterministic cryptography provider
+  const cryptography = createCryptographyProvider()
+    .asArranged((arrange) =>
+      arrange.withFixedEncryptionKey(new Uint8Array(32)).withFixedNonce(nonce),
+    )
+    .create();
+  const key = await cryptography.encryption.generateKey();
 
-Support is checked once, on first use, or upfront with `await cryptography.assertUsable()`. An unsupported algorithm throws an `UnsupportedAlgorithmError`; nothing falls back silently. To accept a fallback, list it:
+  const sealed = await new NoteVault(cryptography, key).seal("hello");
 
-```ts
-const cryptography = createCryptographyProvider()
-  .asNative()
-  .withBestEffort({ signing: [ecdsaP256SigningAlgorithm] })
-  .create();
-await cryptography.assertUsable();
-cryptography.signing.algorithm.name; // "Ed25519", or "ECDSA-P256" where Ed25519 is missing
+  expect(sealed.nonce).toEqual(nonce);
+  const opened = await cryptography.encryption.decrypt({ key, encrypted: sealed });
+  expect(new TextDecoder().decode(opened)).toBe("hello");
+});
 ```
 
-With fallbacks, `signing.algorithm` throws until the algorithm is resolved: store its `name` with your keys and signatures.
+Similar idea for random bytes - a token service that asks only for hashing and secure bytes:
 
-## Deterministic providers
+```typescript
+// PROD: a token service, injected with the native cryptography provider
+import { createCryptographyProvider, type ICryptographyProvider } from "@solidora/cryptography";
 
-`@solidora/cryptography/deterministic` builds a provider that replaces every source of randomness. Hashing, authentication codes, decryption, verification, import and export run the real algorithms. Pick a mode first: `asArranged((arrange) => …)` to declare each value, or `asDrivenBy((drive) => drive.withSource(source))` to derive them all from a byte source. A mode's inputs go in its callback; the algorithm settings (`withHashAlgorithm`, `withBestEffort`, `withUnsupportedAlgorithms`, …) come after the mode.
+class TokenService {
+  constructor(
+    private readonly cryptography: Pick<ICryptographyProvider, "hashing" | "secureRandomness">,
+  ) {}
 
-### Arranged
+  // gives the token to the user, and only stores its hash
+  async issue() {
+    const token = this.cryptography.secureRandomness.generateBytes({ length: 32 });
+    return { token, hash: await this.cryptography.hashing.hash({ data: token }) };
+  }
+}
 
-In the `arrange` callback, declare each value Fixed (the same every time) or as a Sequence; an undeclared value throws a `TypeError` naming the methods to declare it.
+await new TokenService(createCryptographyProvider().asNative().create()).issue();
+```
 
-| Declares                                 | Fixed                        | Sequence                        |
-| ---------------------------------------- | ---------------------------- | ------------------------------- |
-| `secureRandomness.generateBytes` results | `withFixedRandomBytes`       | `withRandomBytesSequence`       |
-| encryption nonces                        | `withFixedNonce`             | `withNonceSequence`             |
-| encryption keys                          | `withFixedEncryptionKey`     | `withEncryptionKeySequence`     |
-| authentication keys                      | `withFixedAuthenticationKey` | `withAuthenticationKeySequence` |
-| signing key pairs                        | `withFixedSigningKeyPair`    | `withSigningKeyPairSequence`    |
+```typescript
+// TEST: same service, injected with an arranged provider instead
+it("issues a new token each time", async () => {
+  const first = new Uint8Array(32).fill(1);
+  const second = new Uint8Array(32).fill(2);
+  const cryptography = createCryptographyProvider()
+    .asArranged((arrange) => arrange.withRandomBytesSequence([first, second]))
+    .create();
+  const tokens = new TokenService(cryptography);
 
-A Sequence returns each value once, in order. Its `whenExhausted` option says what happens once they are used up: `"throw"` a `RangeError` (the default, so nothing is reused by accident), `"cycle"` back to the first value, or `"repeatLast"` value forever. A Fixed value is a one-value Sequence that repeats.
+  expect((await tokens.issue()).token).toEqual(first);
+  expect((await tokens.issue()).token).toEqual(second);
+});
+```
 
-```ts
+## Cryptography modes
+
+| Mode               | Behavior                                                   | Typical use                                  | Note                                       |
+| ------------------ | ---------------------------------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| Native             | The runtime's WebCrypto                                    | Production                                   |                                            |
+| Arranged, fixed    | Always the key, nonce or bytes you declared                | Tests of a single operation                  |                                            |
+| Arranged, sequence | Returns the values you declared, in order                  | Tests where each operation needs its own     | Throws once every value was returned       |
+| Driven by bytes    | Derives every key, nonce and value from the bytes you give | Tests over many values, without listing them | As deterministic as the source you give it |
+
+```typescript
+createCryptographyProvider().asNative().create(); // from "@solidora/cryptography"
+
+// from "@solidora/cryptography/deterministic"
 createCryptographyProvider()
-  .asArranged(
-    (arrange) => arrange.withNonceSequence([nonceA, nonceB], { whenExhausted: "cycle" }), // A, B, A, B, …
-  )
+  .asArranged((arrange) => arrange.withFixedNonce(nonce))
+  .create();
+createCryptographyProvider()
+  .asArranged((arrange) => arrange.withNonceSequence([nonceA, nonceB], { whenExhausted: "cycle" }))
+  .create();
+createCryptographyProvider()
+  .asDrivenBy((drive) => drive.withSource(source))
   .create();
 ```
 
-```ts
-import {
-  createCryptographyProvider,
-  ecdsaP256SigningAlgorithm,
-  testSigningKeyPairs,
-} from "@solidora/cryptography/deterministic";
+`whenExhausted` says what a sequence does once every value was returned: `"throw"` (the default) throws a `RangeError`, `"cycle"` starts over from the first value, `"repeatLast"` keeps returning the last one.
 
-const cryptography = createCryptographyProvider()
-  .asArranged((arrange) => arrange.withFixedSigningKeyPair(testSigningKeyPairs.ecdsaP256[0]))
-  .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-  .create();
-const { privateKey } = await cryptography.signing.generateKeyPair();
-await cryptography.signing.sign({ privateKey, data: "" }); // the same 64 bytes on every run
+In an arranged provider, needing a value you didn't declare throws a `TypeError` that names the methods to declare it.
+
+> **Never use a deterministic provider in production.** Its keys and nonces are known, and its ECDSA code is not constant-time.
+
+## Baseline API
+
+Every cryptography provider exposes the same surface, grouped by role:
+
+```typescript
+interface ICryptographyProvider {
+  secureRandomness: ISecureRandomness; // generateBytes
+  hashing: IHashing; // hash
+  messageAuthentication: IMessageAuthentication; // create, verify, and keys
+  encryption: IEncryption; // encrypt, decrypt, and keys
+  signing: ISigning; // sign, verify, and key pairs
+  assertUsable(): Promise<void>;
+}
 ```
 
-### Driven
+`secureRandomness` generates random bytes that can't be guessed, of any length.
 
-`asDrivenBy((drive) => drive.withSource(source))` takes any `{ generateBytes({ length }) }` source, e.g. a seeded one, and draws every value from it, one call per value, in call order. The source is required: a callback that doesn't set it doesn't compile.
+`hashing` gives the digest of some data, with SHA-256 by default.
 
-| Value                                    | Drawn                                                         |
-| ---------------------------------------- | ------------------------------------------------------------- |
-| `secureRandomness.generateBytes` results | the bytes asked for                                           |
-| encryption nonces                        | `nonceBytes` (12 for AES-256-GCM)                             |
-| encryption keys                          | `keyBytes` (32 for AES-256-GCM)                               |
-| authentication keys                      | `authenticationKeyBits / 8` (64 for SHA-256, 128 for SHA-512) |
-| Ed25519 key pairs                        | 32 bytes, the seed                                            |
-| ECDSA P-256 key pairs                    | 32 bytes, read big-endian, again until it is a valid scalar   |
+`messageAuthentication` creates and verifies codes that prove data comes from someone who has the key, with HMAC-SHA-256 by default.
 
-The same source output gives the same keys and outputs in every solidora language. Other signing algorithms can't be derived: `generateKeyPair()` throws a `TypeError`.
+`encryption` encrypts and decrypts data, with AES-256-GCM.
 
-```ts
-const cryptography = createCryptographyProvider()
-  .asDrivenBy((drive) => drive.withSource({ generateBytes: ({ length }) => mySeededBytes(length) }))
-  .create();
-const key = await cryptography.encryption.generateKey(); // the same key on every run
-```
+`signing` signs with a private key and verifies with the public one, with Ed25519 by default.
 
-### Both modes
+`assertUsable()` checks upfront that the runtime supports the chosen algorithms.
 
-Ed25519 signatures are deterministic by design. ECDSA signatures follow RFC 6979, so they are reproducible too. `testSigningKeyPairs` holds three ready-made key pairs per algorithm, the same in every solidora language; they are public and protect nothing.
-
-`withUnsupportedAlgorithms([...])` makes the provider behave as if the runtime lacked those algorithms, to test `withBestEffort` fallbacks and `UnsupportedAlgorithmError` handling on any runtime.
-
-Never use a deterministic provider in production: its keys and nonces are known, and its ECDSA code is not constant-time.
+Every method takes one options object, and data is a `Uint8Array` or a string, encoded as UTF-8.
 
 ## Errors
 
-- `TypeError`: a wrong argument (a key of the wrong kind, a missing option, a bad JWK) or a failed import.
-- `RangeError`: a wrong length, or a deterministic Sequence used up (with `whenExhausted: "throw"`).
-- `DecryptionError`: decryption failed; the runtime's error is its `cause`.
-- `UnsupportedAlgorithmError`: the runtime lacks the algorithm and every fallback; `.algorithm` is the configured one.
+- `TypeError`: a wrong argument, such as a key of the wrong kind, or a failed import.
+- `RangeError`: a wrong length, or a used-up sequence.
+- `DecryptionError`: the data, key, nonce or associated data don't match.
+- `UnsupportedAlgorithmError`: the runtime lacks the algorithm, and every fallback you listed.
 
-`verify` methods never throw on a wrong signature or code: they return `false`.
+The `verify` methods return `false` for a wrong signature or code: they don't throw.
+
+## Learn more
+
+- [Guide](https://solidora.github.io/typescript/cryptography/) - Read the guide
+- [API](https://solidora.github.io/typescript/cryptography/api/) - Browse the library API
+- [CONTRIBUTING.md](https://github.com/solidora/.github/blob/main/CONTRIBUTING.md) - reporting bugs/features, workflow, releases (shared by every solidora repository).
+- [DEVELOPMENT.md](https://github.com/solidora/cryptography-ts/blob/main/DEVELOPMENT.md) - development setup and commands for this repository.
+- [CHANGELOG.md](https://github.com/solidora/cryptography-ts/blob/main/packages/core/CHANGELOG.md) - changes log.
 
 ## Compatibility
 
