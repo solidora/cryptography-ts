@@ -32,7 +32,7 @@ Your code says what it needs ("encrypt this with that key") instead of how to co
 - **Ready-to-use defaults**: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519, with SHA-384, SHA-512 and ECDSA P-256 as alternatives.
 - **Safe nonces**: `encrypt` draws a fresh nonce and returns it with the data.
 - **Typed keys**: a key of the wrong kind doesn't compile, and neither does exporting a key that isn't exportable.
-- **No silent fallback**: an unsupported algorithm throws, unless you list the ones you accept instead.
+- **No default silent fallback**: an unsupported algorithm throws unless you list the other ones to fall back to.
 - **Reproducible signatures**: Ed25519 and ECDSA signatures are the same on every run in tests.
 - **Narrow interfaces**: code can ask for only what it uses. A service that only gets an `ISignatureVerifier` can never sign.
 - **Tree-shakable**: no deterministic cryptography providers bundled when not imported.
