@@ -136,6 +136,19 @@ describe("secureRandomness", () => {
     );
   });
 
+  test("a declaration made once the callback returned doesn't change the builder", () => {
+    let late = (): void => {};
+    const builder = createCryptographyProvider().asArranged((arrange) => {
+      late = () => {
+        arrange.withFixedRandomBytes(Uint8Array.of(9));
+      };
+      return arrange.withFixedRandomBytes(Uint8Array.of(1));
+    });
+    late();
+    const { secureRandomness } = builder.create();
+    expect(secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
+  });
+
   test("a later declaration replaces the earlier one", () => {
     const provider = createCryptographyProvider()
       .asArranged((arrange) =>
@@ -523,4 +536,28 @@ describe("unsupported algorithms", () => {
         .withUnsupportedAlgorithms(ed25519SigningAlgorithm as never),
     ).toThrow(new TypeError("withUnsupportedAlgorithms takes an array of algorithms"));
   });
+
+  test.each([
+    ["asArranged", () => createCryptographyProvider().asArranged()],
+    [
+      "asDrivenBy",
+      () =>
+        createCryptographyProvider().asDrivenBy((drive) =>
+          drive.withSource({ generateBytes: ({ length }) => new Uint8Array(length) }),
+        ),
+    ],
+  ])(
+    "after %s, each setting returns a new builder and leaves its own unchanged",
+    async (_, start) => {
+      const base = start();
+      const lacking = base.withUnsupportedAlgorithms([ed25519SigningAlgorithm]);
+      const configured = lacking.withHashAlgorithm(sha512HashAlgorithm);
+      expect(base.create().hashing.algorithm).toBe(sha256HashAlgorithm);
+      expect(lacking.create().hashing.algorithm).toBe(sha256HashAlgorithm);
+      expect(configured.create().hashing.algorithm).toBe(sha512HashAlgorithm);
+      await expect(base.create().assertUsable()).resolves.toBeUndefined();
+      await expect(lacking.create().assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
+      await expect(configured.create().assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
+    },
+  );
 });

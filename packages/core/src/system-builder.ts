@@ -26,13 +26,25 @@ export interface ICryptographyProviderBuilder {
 
 /** Builds a native cryptography provider. */
 export interface INativeCryptographyProviderBuilder {
-  /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
+  /**
+   * Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withHashAlgorithm(algorithm: IHashAlgorithm): INativeCryptographyProviderBuilder;
-  /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
+  /**
+   * Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): INativeCryptographyProviderBuilder;
-  /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
+  /**
+   * Sets the signing algorithm; `ed25519SigningAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withSigningAlgorithm(algorithm: ISigningAlgorithm): INativeCryptographyProviderBuilder;
-  /** Sets fallbacks, tried in order when the runtime lacks the configured algorithm. None by default. */
+  /**
+   * Sets fallbacks, tried in order when the runtime lacks the configured algorithm. None by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withBestEffort(bestEffort: IBestEffort): INativeCryptographyProviderBuilder;
   /**
    * Builds the provider. Algorithm support is resolved later, on first use or on
@@ -43,16 +55,14 @@ export interface INativeCryptographyProviderBuilder {
 }
 
 /** The configuration every builder starts from. */
-function defaultConfiguration(): ProviderConfiguration {
-  return {
-    hash: sha256HashAlgorithm,
-    encryption: aesGcm256EncryptionAlgorithm,
-    signing: ed25519SigningAlgorithm,
-    signingFallbacks: [],
-  };
-}
+const defaultConfiguration: ProviderConfiguration = {
+  hash: sha256HashAlgorithm,
+  encryption: aesGcm256EncryptionAlgorithm,
+  signing: ed25519SigningAlgorithm,
+  signingFallbacks: [],
+};
 
-/** Validates and applies `withBestEffort`'s argument. */
+/** Validates and copies `withBestEffort`'s argument. */
 function bestEffortFallbacks(bestEffort: IBestEffort): readonly ISigningAlgorithm[] {
   if (typeof bestEffort !== "object" || bestEffort === null) {
     throw new TypeError(
@@ -84,48 +94,55 @@ const systemSources: ProviderSources = {
 };
 
 /** The algorithm settings every builder offers, whatever its mode. */
-interface IAlgorithmSettings {
-  withHashAlgorithm(algorithm: IHashAlgorithm): this;
-  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): this;
-  withSigningAlgorithm(algorithm: ISigningAlgorithm): this;
-  withBestEffort(bestEffort: IBestEffort): this;
-  create(): ICryptographyProvider;
+interface IAlgorithmSettings<TBuilder> {
+  withHashAlgorithm(algorithm: IHashAlgorithm): TBuilder;
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): TBuilder;
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): TBuilder;
+  withBestEffort(bestEffort: IBestEffort): TBuilder;
 }
 
-/** The algorithm settings every builder shares; each adds its own `create()`. */
-export abstract class AlgorithmsBuilder implements IAlgorithmSettings {
-  protected readonly configuration: ProviderConfiguration = defaultConfiguration();
+/** The algorithm settings every builder shares. Immutable: each returns a new `TBuilder`. */
+export abstract class AlgorithmsBuilder<TBuilder> implements IAlgorithmSettings<TBuilder> {
+  protected readonly configuration: ProviderConfiguration;
 
-  withHashAlgorithm(algorithm: IHashAlgorithm): this {
-    this.configuration.hash = algorithm;
-    return this;
+  constructor(configuration: ProviderConfiguration = defaultConfiguration) {
+    this.configuration = configuration;
   }
 
-  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): this {
-    this.configuration.encryption = algorithm;
-    return this;
+  /** The same builder with another configuration. */
+  protected abstract withConfiguration(configuration: ProviderConfiguration): TBuilder;
+
+  withHashAlgorithm(algorithm: IHashAlgorithm): TBuilder {
+    return this.withConfiguration({ ...this.configuration, hash: algorithm });
   }
 
-  withSigningAlgorithm(algorithm: ISigningAlgorithm): this {
-    this.configuration.signing = algorithm;
-    return this;
+  withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): TBuilder {
+    return this.withConfiguration({ ...this.configuration, encryption: algorithm });
   }
 
-  withBestEffort(bestEffort: IBestEffort): this {
-    this.configuration.signingFallbacks = bestEffortFallbacks(bestEffort);
-    return this;
+  withSigningAlgorithm(algorithm: ISigningAlgorithm): TBuilder {
+    return this.withConfiguration({ ...this.configuration, signing: algorithm });
   }
 
-  abstract create(): ICryptographyProvider;
+  withBestEffort(bestEffort: IBestEffort): TBuilder {
+    const signingFallbacks = bestEffortFallbacks(bestEffort);
+    return this.withConfiguration({ ...this.configuration, signingFallbacks });
+  }
 }
 
 class NativeCryptographyProviderBuilder
-  extends AlgorithmsBuilder
+  extends AlgorithmsBuilder<INativeCryptographyProviderBuilder>
   implements INativeCryptographyProviderBuilder
 {
+  protected withConfiguration(
+    configuration: ProviderConfiguration,
+  ): INativeCryptographyProviderBuilder {
+    return new NativeCryptographyProviderBuilder(configuration);
+  }
+
   create(): ICryptographyProvider {
     assertWebCrypto();
-    return new CryptographyProvider({ ...this.configuration }, systemSources);
+    return new CryptographyProvider(this.configuration, systemSources);
   }
 }
 

@@ -52,10 +52,10 @@ export interface ProviderSources {
 
 /** The algorithms a provider is built with. */
 export interface ProviderConfiguration {
-  hash: IHashAlgorithm;
-  encryption: IEncryptionAlgorithm;
-  signing: ISigningAlgorithm;
-  signingFallbacks: readonly ISigningAlgorithm[];
+  readonly hash: IHashAlgorithm;
+  readonly encryption: IEncryptionAlgorithm;
+  readonly signing: ISigningAlgorithm;
+  readonly signingFallbacks: readonly ISigningAlgorithm[];
 }
 
 /** Resolves an algorithm once: the configured one if supported, else the first supported fallback. */

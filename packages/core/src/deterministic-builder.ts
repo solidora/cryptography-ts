@@ -10,7 +10,11 @@ import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
 import { deriveSigningKeyPair } from "./derived-key-pairs.ts";
 import { scalarOfJwk, signRfc6979 } from "./ecdsa-p256-rfc6979.ts";
-import { CryptographyProvider, type ProviderSources } from "./provider.ts";
+import {
+  CryptographyProvider,
+  type ProviderConfiguration,
+  type ProviderSources,
+} from "./provider.ts";
 import { AlgorithmsBuilder, assertWebCrypto } from "./system-builder.ts";
 import type { ITestSigningKeyPair } from "./test-key-pairs.ts";
 import type {
@@ -83,15 +87,30 @@ export interface ISourceDrivenCryptographyOptions {
  * algorithms can't be derived: `signing.generateKeyPair()` throws a `TypeError`.
  */
 export interface IDrivenCryptographyProviderBuilder {
-  /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
+  /**
+   * Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withHashAlgorithm(algorithm: IHashAlgorithm): IDrivenCryptographyProviderBuilder;
-  /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
+  /**
+   * Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): IDrivenCryptographyProviderBuilder;
-  /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
+  /**
+   * Sets the signing algorithm; `ed25519SigningAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withSigningAlgorithm(algorithm: ISigningAlgorithm): IDrivenCryptographyProviderBuilder;
-  /** Sets fallbacks, tried in order when the configured algorithm is unsupported. */
+  /**
+   * Sets fallbacks, tried in order when the configured algorithm is unsupported.
+   * @returns A new builder; this one is unchanged.
+   */
   withBestEffort(bestEffort: IBestEffort): IDrivenCryptographyProviderBuilder;
-  /** Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere. */
+  /**
+   * Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere.
+   * @returns A new builder; this one is unchanged.
+   */
   withUnsupportedAlgorithms(
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
   ): IDrivenCryptographyProviderBuilder;
@@ -152,15 +171,30 @@ export interface IArrangedCryptographyOptions {
  * real algorithm.
  */
 export interface IArrangedCryptographyProviderBuilder {
-  /** Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default. */
+  /**
+   * Sets the hash algorithm, also used by HMAC; `sha256HashAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withHashAlgorithm(algorithm: IHashAlgorithm): IArrangedCryptographyProviderBuilder;
-  /** Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default. */
+  /**
+   * Sets the encryption algorithm; `aesGcm256EncryptionAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withEncryptionAlgorithm(algorithm: IEncryptionAlgorithm): IArrangedCryptographyProviderBuilder;
-  /** Sets the signing algorithm; `ed25519SigningAlgorithm` by default. */
+  /**
+   * Sets the signing algorithm; `ed25519SigningAlgorithm` by default.
+   * @returns A new builder; this one is unchanged.
+   */
   withSigningAlgorithm(algorithm: ISigningAlgorithm): IArrangedCryptographyProviderBuilder;
-  /** Sets fallbacks, tried in order when the configured algorithm is unsupported. */
+  /**
+   * Sets fallbacks, tried in order when the configured algorithm is unsupported.
+   * @returns A new builder; this one is unchanged.
+   */
   withBestEffort(bestEffort: IBestEffort): IArrangedCryptographyProviderBuilder;
-  /** Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere. */
+  /**
+   * Behaves as if the runtime lacked these algorithms, to test fallbacks and errors anywhere.
+   * @returns A new builder; this one is unchanged.
+   */
   withUnsupportedAlgorithms(
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
   ): IArrangedCryptographyProviderBuilder;
@@ -387,27 +421,51 @@ function deterministicSources(
   };
 }
 
-/** What both deterministic modes share: algorithm settings and `withUnsupportedAlgorithms`. */
-abstract class DeterministicBuilder extends AlgorithmsBuilder {
-  #unsupported = new Set<unknown>();
+/** Builds the provider of either deterministic mode; `startValues` gives each one its values. */
+class DeterministicCryptographyProviderBuilder
+  extends AlgorithmsBuilder<DeterministicCryptographyProviderBuilder>
+  implements IArrangedCryptographyProviderBuilder, IDrivenCryptographyProviderBuilder
+{
+  readonly #startValues: () => DeterministicValues;
+  readonly #unsupported: ReadonlySet<unknown>;
+
+  constructor(
+    startValues: () => DeterministicValues,
+    configuration?: ProviderConfiguration,
+    unsupported: ReadonlySet<unknown> = new Set(),
+  ) {
+    super(configuration);
+    this.#startValues = startValues;
+    this.#unsupported = unsupported;
+  }
+
+  protected withConfiguration(
+    configuration: ProviderConfiguration,
+  ): DeterministicCryptographyProviderBuilder {
+    return new DeterministicCryptographyProviderBuilder(
+      this.#startValues,
+      configuration,
+      this.#unsupported,
+    );
+  }
 
   withUnsupportedAlgorithms(
     algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
-  ): this {
+  ): DeterministicCryptographyProviderBuilder {
     if (!Array.isArray(algorithms))
       throw new TypeError("withUnsupportedAlgorithms takes an array of algorithms");
-    this.#unsupported = new Set(algorithms);
-    return this;
+    return new DeterministicCryptographyProviderBuilder(
+      this.#startValues,
+      this.configuration,
+      new Set(algorithms),
+    );
   }
-
-  /** The values one new provider replays or derives. */
-  protected abstract values(): DeterministicValues;
 
   create(): ICryptographyProvider {
     assertWebCrypto();
     return new CryptographyProvider(
-      { ...this.configuration },
-      deterministicSources(this.values(), new Set(this.#unsupported)),
+      this.configuration,
+      deterministicSources(this.#startValues(), this.#unsupported),
     );
   }
 }
@@ -503,38 +561,6 @@ function configured<T>(mode: string, configure: (options: T) => unknown, options
   return options;
 }
 
-class ArrangedCryptographyProviderBuilder
-  extends DeterministicBuilder
-  implements IArrangedCryptographyProviderBuilder
-{
-  readonly #declarations: Declarations;
-
-  constructor(declarations: Declarations) {
-    super();
-    this.#declarations = declarations;
-  }
-
-  protected values(): DeterministicValues {
-    return arrangedValues(readersOf(this.#declarations));
-  }
-}
-
-class DrivenCryptographyProviderBuilder
-  extends DeterministicBuilder
-  implements IDrivenCryptographyProviderBuilder
-{
-  readonly #source: IRandomByteGenerator;
-
-  constructor(source: IRandomByteGenerator) {
-    super();
-    this.#source = source;
-  }
-
-  protected values(): DeterministicValues {
-    return drivenValues(this.#source);
-  }
-}
-
 /**
  * Starts building a deterministic cryptography provider, for tests: pick a mode,
  * `asArranged((arrange) => …)` to declare the bytes, nonces and keys it returns, or
@@ -550,7 +576,11 @@ export function createDeterministicCryptographyProvider(): IDeterministicCryptog
         arrange,
         new ArrangedCryptographyOptions(),
       );
-      return new ArrangedCryptographyProviderBuilder(options.declarations);
+      // Copied: the options may be kept, and changed later.
+      const declarations = { ...options.declarations };
+      return new DeterministicCryptographyProviderBuilder(() =>
+        arrangedValues(readersOf(declarations)),
+      );
     },
     asDrivenBy: (drive) => {
       const { source } = configured<DrivenCryptographyOptions>(
@@ -561,7 +591,7 @@ export function createDeterministicCryptographyProvider(): IDeterministicCryptog
       if (source === undefined) {
         throw new TypeError("asDrivenBy() needs a source: call drive.withSource(source)");
       }
-      return new DrivenCryptographyProviderBuilder(source);
+      return new DeterministicCryptographyProviderBuilder(() => drivenValues(source));
     },
   };
 }
