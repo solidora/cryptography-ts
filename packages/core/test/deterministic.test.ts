@@ -523,4 +523,28 @@ describe("unsupported algorithms", () => {
         .withUnsupportedAlgorithms(ed25519SigningAlgorithm as never),
     ).toThrow(new TypeError("withUnsupportedAlgorithms takes an array of algorithms"));
   });
+
+  test.each([
+    ["asArranged", () => createCryptographyProvider().asArranged()],
+    [
+      "asDrivenBy",
+      () =>
+        createCryptographyProvider().asDrivenBy((drive) =>
+          drive.withSource({ generateBytes: ({ length }) => new Uint8Array(length) }),
+        ),
+    ],
+  ])(
+    "after %s, each setting returns a new builder and leaves its own unchanged",
+    async (_, start) => {
+      const base = start();
+      const lacking = base.withUnsupportedAlgorithms([ed25519SigningAlgorithm]);
+      const configured = lacking.withHashAlgorithm(sha512HashAlgorithm);
+      expect(base.create().hashing.algorithm).toBe(sha256HashAlgorithm);
+      expect(lacking.create().hashing.algorithm).toBe(sha256HashAlgorithm);
+      expect(configured.create().hashing.algorithm).toBe(sha512HashAlgorithm);
+      await expect(base.create().assertUsable()).resolves.toBeUndefined();
+      await expect(lacking.create().assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
+      await expect(configured.create().assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
+    },
+  );
 });

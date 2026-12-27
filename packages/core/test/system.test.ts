@@ -53,12 +53,35 @@ describe("createCryptographyProvider (system)", () => {
     expect(provider.signing.algorithm).toBe(ecdsaP256SigningAlgorithm);
   });
 
-  test("each create() builds an independent provider", () => {
-    const builder = createCryptographyProvider().asNative();
-    const first = builder.create();
-    builder.withHashAlgorithm(sha384HashAlgorithm);
-    expect(first.hashing.algorithm).toBe(sha256HashAlgorithm);
-    expect(builder.create().hashing.algorithm).toBe(sha384HashAlgorithm);
+  test("each setting returns a new builder and leaves its own unchanged", () => {
+    const base = createCryptographyProvider().asNative();
+    const configured = base
+      .withHashAlgorithm(sha384HashAlgorithm)
+      .withSigningAlgorithm(ecdsaP256SigningAlgorithm);
+    const fork = configured.withHashAlgorithm(sha512HashAlgorithm);
+    const algorithmsOf = ({ hashing, signing }: ICryptographyProvider): unknown[] => [
+      hashing.algorithm,
+      signing.algorithm,
+    ];
+    expect(algorithmsOf(base.create())).toEqual([sha256HashAlgorithm, ed25519SigningAlgorithm]);
+    expect(algorithmsOf(configured.create())).toEqual([
+      sha384HashAlgorithm,
+      ecdsaP256SigningAlgorithm,
+    ]);
+    expect(algorithmsOf(fork.create())).toEqual([sha512HashAlgorithm, ecdsaP256SigningAlgorithm]);
+  });
+
+  test("withEncryptionAlgorithm and withBestEffort leave their builder unchanged", async () => {
+    const other = { ...aesGcm256EncryptionAlgorithm };
+    const missing = unsupported(ed25519SigningAlgorithm, "Missing");
+    const base = createCryptographyProvider().asNative().withSigningAlgorithm(missing);
+    expect(base.withEncryptionAlgorithm(other).create().encryption.algorithm).toBe(other);
+    expect(base.create().encryption.algorithm).toBe(aesGcm256EncryptionAlgorithm);
+
+    const withFallback = base.withBestEffort({ signing: [ecdsaP256SigningAlgorithm] }).create();
+    await withFallback.assertUsable();
+    expect(withFallback.signing.algorithm).toBe(ecdsaP256SigningAlgorithm);
+    await expect(base.create().assertUsable()).rejects.toThrow(UnsupportedAlgorithmError);
   });
 
   test("throws a TypeError on a runtime without WebCrypto", () => {
