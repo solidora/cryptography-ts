@@ -576,8 +576,10 @@ export function createDeterministicCryptographyProvider(): IDeterministicCryptog
         arrange,
         new ArrangedCryptographyOptions(),
       );
+      // Copied: the options may be kept, and changed later.
+      const declarations = { ...options.declarations };
       return new DeterministicCryptographyProviderBuilder(() =>
-        arrangedValues(readersOf(options.declarations)),
+        arrangedValues(readersOf(declarations)),
       );
     },
     asDrivenBy: (drive) => {

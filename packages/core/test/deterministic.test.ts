@@ -136,6 +136,19 @@ describe("secureRandomness", () => {
     );
   });
 
+  test("a declaration made once the callback returned doesn't change the builder", () => {
+    let late = (): void => {};
+    const builder = createCryptographyProvider().asArranged((arrange) => {
+      late = () => {
+        arrange.withFixedRandomBytes(Uint8Array.of(9));
+      };
+      return arrange.withFixedRandomBytes(Uint8Array.of(1));
+    });
+    late();
+    const { secureRandomness } = builder.create();
+    expect(secureRandomness.generateBytes({ length: 1 })).toEqual(Uint8Array.of(1));
+  });
+
   test("a later declaration replaces the earlier one", () => {
     const provider = createCryptographyProvider()
       .asArranged((arrange) =>
