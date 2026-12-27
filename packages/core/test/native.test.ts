@@ -29,7 +29,7 @@ const unsupported = (algorithm: ISigningAlgorithm, name: string): ISigningAlgori
 const fakeKey = (type: string, usages: string[]) =>
   ({ type, usages, extractable: true, algorithm: { name: "fake" } }) as never;
 
-describe("createCryptographyProvider (system)", () => {
+describe("createCryptographyProvider (native)", () => {
   test("starts with a mode: asNative() only", () => {
     expect(Object.keys(createCryptographyProvider())).toEqual(["asNative"]);
   });

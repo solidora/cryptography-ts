@@ -1,4 +1,4 @@
-// The system provider, from the package's main entry.
+// The native provider, from the package's main entry.
 import {
   DecryptionError,
   createCryptographyProvider,

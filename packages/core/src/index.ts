@@ -13,9 +13,9 @@ export {
   sha512HashAlgorithm,
 } from "./algorithms.ts";
 export { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
-export { createCryptographyProvider } from "./system-builder.ts";
+export { createCryptographyProvider } from "./native-builder.ts";
 export type {
   ICryptographyProviderBuilder,
   INativeCryptographyProviderBuilder,
-} from "./system-builder.ts";
+} from "./native-builder.ts";
 export type * from "./types.ts";

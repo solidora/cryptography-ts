@@ -10,7 +10,7 @@ import {
   testSigningKeyPairs,
   type IArrangedCryptographyOptions,
 } from "../src/deterministic.ts";
-import { createCryptographyProvider as createSystem } from "../src/index.ts";
+import { createCryptographyProvider as createNative } from "../src/index.ts";
 import { hex } from "./helpers.ts";
 
 afterEach(() => {
@@ -30,7 +30,7 @@ const exhausted = (name: string, count: number) =>
   'pass { whenExhausted: "cycle" } or { whenExhausted: "repeatLast" } to keep going';
 
 describe("createCryptographyProvider (deterministic)", () => {
-  test("defaults to the system algorithms", () => {
+  test("defaults to the native algorithms", () => {
     const provider = createCryptographyProvider().asArranged().create();
     expect(provider.hashing.algorithm).toBe(sha256HashAlgorithm);
     expect(provider.encryption.algorithm).toBe(aesGcm256EncryptionAlgorithm);
@@ -298,7 +298,7 @@ describe("encryption", () => {
     );
   });
 
-  test("matches a system provider given the same key and nonce", async () => {
+  test("matches a native provider given the same key and nonce", async () => {
     const provider = createCryptographyProvider()
       .asArranged((arrange) => arrange.withFixedEncryptionKey(key).withFixedNonce(nonce))
       .create();
@@ -306,9 +306,9 @@ describe("encryption", () => {
       key: await provider.encryption.generateKey(),
       data: "x",
     });
-    const system = createSystem().asNative().create();
-    const systemKey = await system.encryption.importKey({ format: "raw", data: key });
-    expect(await system.encryption.decrypt({ key: systemKey, encrypted })).toEqual(
+    const native = createNative().asNative().create();
+    const nativeKey = await native.encryption.importKey({ format: "raw", data: key });
+    expect(await native.encryption.decrypt({ key: nativeKey, encrypted })).toEqual(
       Uint8Array.of(0x78),
     );
   });
@@ -441,11 +441,11 @@ describe("signing", () => {
     }
 
     // From elsewhere: only an exportable key shows its material.
-    const system = createSystem()
+    const native = createNative()
       .asNative()
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
       .create();
-    const foreign = await system.signing.importPrivateKey({
+    const foreign = await native.signing.importPrivateKey({
       format: "pkcs8",
       data: pair!.privateKey,
       exportable: true,
@@ -453,7 +453,7 @@ describe("signing", () => {
     expect(hex(await provider.signing.sign({ privateKey: foreign, data: "x" }))).toBe(
       hex(signature),
     );
-    const hidden = await system.signing.importPrivateKey({
+    const hidden = await native.signing.importPrivateKey({
       format: "pkcs8",
       data: pair!.privateKey,
     });
