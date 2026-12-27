@@ -16,7 +16,7 @@
 WebCrypto in production, fully deterministic in tests.  
 ESM and CommonJS, for Node, browsers, Deno, Bun and Workers.
 
-**`@solidora/cryptography` is still in a PRE-MAJOR version and subject to BREAKING CHANGES; use it with caution!**
+**`@solidora/cryptography` is still in a PRE-MAJOR version and subject to BREAKING CHANGES!**
 
 ## Philosophy
 
