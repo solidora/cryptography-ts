@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.2.0...cryptography-v0.3.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** withHashAlgorithm(), withEncryptionAlgorithm(), withSigningAlgorithm(), withBestEffort() and withUnsupportedAlgorithms() no longer change the builder they are called on: use the builder they return. Chained calls work as before.
+
+### Features
+
+* **core:** return a new builder from every algorithm setting ([#30](https://github.com/solidora/cryptography-ts/issues/30)) ([a094be6](https://github.com/solidora/cryptography-ts/commit/a094be6f3713d717a3ceb36b92195d584265364a))
+
+
+### Bug Fixes
+
+* **core:** ignore values declared after asArranged()'s callback returned ([#31](https://github.com/solidora/cryptography-ts/issues/31)) ([a094be6](https://github.com/solidora/cryptography-ts/commit/a094be6f3713d717a3ceb36b92195d584265364a))
+
 ## [0.2.0](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.1.0...cryptography-v0.2.0) (2026-12-21)
 
 
