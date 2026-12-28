@@ -15,7 +15,7 @@ import {
   type ProviderConfiguration,
   type ProviderSources,
 } from "./provider.ts";
-import { AlgorithmsBuilder, assertWebCrypto } from "./system-builder.ts";
+import { AlgorithmsBuilder, assertWebCrypto } from "./native-builder.ts";
 import type { ITestSigningKeyPair } from "./test-key-pairs.ts";
 import type {
   IBestEffort,

@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from "vite-plus/test";
 import {
-  createCryptographyProvider as createSystem,
+  createCryptographyProvider as createNative,
   type AuthenticationKey,
   type EncryptionKey,
   type Exportable,
@@ -27,17 +27,17 @@ import {
 // These tests run in the type checker (`vp check`): each @ts-expect-error must stay an error.
 
 test("every builder creates a plain provider", () => {
-  expectTypeOf(createSystem().asNative().create()).toEqualTypeOf<ICryptographyProvider>();
+  expectTypeOf(createNative().asNative().create()).toEqualTypeOf<ICryptographyProvider>();
   expectTypeOf(
     createCryptographyProvider().asArranged().create(),
   ).toEqualTypeOf<ICryptographyProvider>();
   expectTypeOf(
-    createSystem().asNative().create().signing.algorithm,
+    createNative().asNative().create().signing.algorithm,
   ).toEqualTypeOf<ISigningAlgorithm>();
 });
 
 test("keys of one role cannot be used for another", async () => {
-  const provider = createSystem().asNative().create();
+  const provider = createNative().asNative().create();
   const encryptionKey = await provider.encryption.generateKey();
   const authenticationKey = await provider.messageAuthentication.generateKey();
   const { privateKey, publicKey } = await provider.signing.generateKeyPair();
@@ -61,7 +61,7 @@ test("keys of one role cannot be used for another", async () => {
 });
 
 test("only keys made exportable can be exported", async () => {
-  const provider = createSystem().asNative().create();
+  const provider = createNative().asNative().create();
   const hidden = await provider.encryption.generateKey();
   const shown = await provider.encryption.generateKey({ exportable: true });
   expectTypeOf(shown).toEqualTypeOf<Exportable<EncryptionKey>>();
@@ -92,7 +92,7 @@ test("only keys made exportable can be exported", async () => {
 });
 
 test("a single role can be injected", () => {
-  const provider = createSystem().asNative().create();
+  const provider = createNative().asNative().create();
   const hasher: IHasher = provider.hashing;
   const encrypter: IEncrypter = provider.encryption;
   const decrypter: IDecrypter = provider.encryption;
@@ -105,7 +105,7 @@ test("a single role can be injected", () => {
 });
 
 test("inputs are bytes or strings", async () => {
-  const provider = createSystem().asNative().create();
+  const provider = createNative().asNative().create();
   await provider.hashing.hash({ data: "text" });
   await provider.hashing.hash({ data: new Uint8Array() });
   // @ts-expect-error numbers are not data
@@ -118,7 +118,7 @@ test("test key pairs are readonly lists", () => {
 });
 
 test("any provider's secure randomness can drive a deterministic provider", () => {
-  const native = createSystem().asNative().create();
+  const native = createNative().asNative().create();
   expect(Object.keys(native.secureRandomness)).toEqual(["generateBytes"]);
   const driven = createCryptographyProvider()
     .asDrivenBy((drive) => drive.withSource(native.secureRandomness))

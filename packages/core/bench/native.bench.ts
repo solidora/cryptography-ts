@@ -1,5 +1,5 @@
 /**
- * The system provider: every operation goes through the provider's checks and the runtime's
+ * The native provider: every operation goes through the provider's checks and the runtime's
  * WebCrypto, as production code calls it.
  */
 import { describe, test } from "vite-plus/test";

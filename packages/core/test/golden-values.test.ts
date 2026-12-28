@@ -10,7 +10,7 @@ import {
   type IHashAlgorithm,
   type ISigningAlgorithm,
 } from "../src/deterministic.ts";
-import { createCryptographyProvider as createSystem } from "../src/index.ts";
+import { createCryptographyProvider as createNative } from "../src/index.ts";
 import { dataOf, hex, readSpec, unhex, type SpecData } from "./helpers.ts";
 
 // The values every language port must reproduce, from solidora/_shared-spec (cryptography/).
@@ -58,11 +58,11 @@ describe("hashing.json", () => {
 
   test("version 1, SHA-256 by default", () => {
     expect(spec.version).toBe(1);
-    expect(createSystem().asNative().create().hashing.algorithm.name).toBe(spec.default);
+    expect(createNative().asNative().create().hashing.algorithm.name).toBe(spec.default);
   });
 
   test.each(spec.cases)("$algorithm of $data", async ({ algorithm, data, hash }) => {
-    const provider = createSystem().asNative().withHashAlgorithm(hashes[algorithm]).create();
+    const provider = createNative().asNative().withHashAlgorithm(hashes[algorithm]).create();
     expect(hex(await provider.hashing.hash({ data: dataOf(data) }))).toBe(hash);
   });
 });
@@ -78,7 +78,7 @@ describe("message-authentication.json", () => {
 
   test("version 1, HMAC over SHA-256 by default", () => {
     expect(spec).toMatchObject({ version: 1, algorithm: "HMAC", default: "SHA-256" });
-    expect(createSystem().asNative().create().messageAuthentication.algorithm.name).toBe(
+    expect(createNative().asNative().create().messageAuthentication.algorithm.name).toBe(
       spec.default,
     );
   });
@@ -86,7 +86,7 @@ describe("message-authentication.json", () => {
   test.each(Object.entries(spec.generatedKeyBits))(
     "generates %s keys of %i bits",
     async (name, bits) => {
-      const provider = createSystem().asNative().withHashAlgorithm(hashes[name]).create();
+      const provider = createNative().asNative().withHashAlgorithm(hashes[name]).create();
       const key = await provider.messageAuthentication.generateKey({ exportable: true });
       const raw = await provider.messageAuthentication.exportKey({ key, format: "raw" });
       expect(raw.length * 8).toBe(bits);
@@ -95,7 +95,7 @@ describe("message-authentication.json", () => {
   );
 
   test.each(spec.cases)("HMAC-$hash with key $key", async ({ hash, key, data, code }) => {
-    const provider = createSystem().asNative().withHashAlgorithm(hashes[hash]).create();
+    const provider = createNative().asNative().withHashAlgorithm(hashes[hash]).create();
     const imported = await provider.messageAuthentication.importKey({
       format: "raw",
       data: unhex(key),
@@ -139,7 +139,7 @@ describe("encryption.json", () => {
       nonceBytes: 12,
       tagBytes: 16,
     });
-    expect(createSystem().asNative().create().encryption.algorithm.nonceBytes).toBe(
+    expect(createNative().asNative().create().encryption.algorithm.nonceBytes).toBe(
       spec.nonceBytes,
     );
   });
@@ -200,7 +200,7 @@ describe("signing.json", () => {
 
   test("version 1, Ed25519 by default", () => {
     expect(spec.version).toBe(1);
-    expect(createSystem().asNative().create().signing.algorithm.name).toBe(spec.default);
+    expect(createNative().asNative().create().signing.algorithm.name).toBe(spec.default);
   });
 
   describe.each(algorithms)("%s", (name, algorithm, property) => {
@@ -231,7 +231,7 @@ describe("signing.json", () => {
         hex(await provider.signing.sign({ privateKey: generated.privateKey, data: dataOf(data) })),
       ).toBe(signature);
 
-      // An imported key signs the same, and the system provider (WebCrypto) accepts the signature.
+      // An imported key signs the same, and the native provider (WebCrypto) accepts the signature.
       const imported = await provider.signing.importPrivateKey({
         format: "pkcs8",
         data: unhex(pair.pkcs8),
@@ -239,18 +239,18 @@ describe("signing.json", () => {
       expect(hex(await provider.signing.sign({ privateKey: imported, data: dataOf(data) }))).toBe(
         signature,
       );
-      const system = createSystem().asNative().withSigningAlgorithm(algorithm).create();
-      const publicKey = await system.signing.importPublicKey({
+      const native = createNative().asNative().withSigningAlgorithm(algorithm).create();
+      const publicKey = await native.signing.importPublicKey({
         format: "raw",
         data: unhex(pair.publicKey),
       });
       expect(
-        await system.signing.verify({ publicKey, data: dataOf(data), signature: unhex(signature) }),
+        await native.signing.verify({ publicKey, data: dataOf(data), signature: unhex(signature) }),
       ).toBe(true);
     });
 
     test(`exports JWKs with alg ${jwkAlgExported}`, async () => {
-      const provider = createSystem().asNative().withSigningAlgorithm(algorithm).create();
+      const provider = createNative().asNative().withSigningAlgorithm(algorithm).create();
       const { publicKey } = await provider.signing.generateKeyPair();
       expect((await provider.signing.exportPublicKey({ key: publicKey, format: "jwk" })).alg).toBe(
         jwkAlgExported,

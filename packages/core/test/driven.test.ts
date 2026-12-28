@@ -8,7 +8,7 @@ import {
   testSigningKeyPairs,
   type IRandomByteGenerator,
 } from "../src/deterministic.ts";
-import { createCryptographyProvider as createSystem } from "../src/index.ts";
+import { createCryptographyProvider as createNative } from "../src/index.ts";
 import { hex, unhex } from "./helpers.ts";
 
 /** A source counting 0, 1, 2, … across calls, recording each requested length. */
@@ -88,15 +88,15 @@ describe("asDrivenBy", () => {
     // Signatures are reproducible (RFC 6979) and verify with a native provider.
     const signature = await provider.signing.sign({ privateKey, data: "x" });
     expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
-    const system = createSystem()
+    const native = createNative()
       .asNative()
       .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
       .create();
-    const imported = await system.signing.importPublicKey({
+    const imported = await native.signing.importPublicKey({
       format: "raw",
       data: expected.publicKey,
     });
-    expect(await system.signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
+    expect(await native.signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
   });
 
   test("can't derive key pairs of other signing algorithms", async () => {

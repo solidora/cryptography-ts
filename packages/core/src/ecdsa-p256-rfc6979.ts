@@ -1,7 +1,7 @@
 // Deterministic ECDSA (RFC 6979) over P-256 with SHA-256, for deterministic providers only.
 // WebCrypto draws a random nonce for every ECDSA signature and offers no way to choose it, so
 // a deterministic provider signs here instead. The math is plain and NOT constant-time: it
-// never runs in a system provider, and production signatures always come from WebCrypto.
+// never runs in a native provider, and production signatures always come from WebCrypto.
 
 import { fromBuffer } from "./bytes.ts";
 import { P256_ORDER, lowS, toBigInt, toFixedBytes } from "./algorithms.ts";

@@ -29,7 +29,7 @@ export interface RawKeyPair {
 
 /**
  * Where a provider takes everything that is not deterministic by nature: random bytes, nonces, new
- * keys, and signatures whose algorithm draws randomness of its own. A system provider draws
+ * keys, and signatures whose algorithm draws randomness of its own. A native provider draws
  * them from the platform; a deterministic provider replays declared values.
  */
 export interface ProviderSources {
@@ -181,7 +181,7 @@ async function operating<T>(what: string, run: () => Promise<T>): Promise<T> {
 const optionalBytes = (value: BytesLike | undefined, what: string) =>
   value === undefined ? undefined : toBytes(value, what);
 
-/** The provider behind both the system and the deterministic builders. */
+/** The provider behind both the native and the deterministic builders. */
 export class CryptographyProvider implements ICryptographyProvider {
   readonly secureRandomness: ISecureRandomness;
   readonly hashing: IHashing;

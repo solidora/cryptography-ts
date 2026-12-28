@@ -82,7 +82,7 @@ export function assertWebCrypto(): void {
   }
 }
 
-const systemSources: ProviderSources = {
+const nativeSources: ProviderSources = {
   randomBytes: secureRandomBytes,
   nonce: (algorithm) => secureRandomBytes(algorithm.nonceBytes),
   encryptionKey: (algorithm, exportable) => algorithm.generateKey(exportable),
@@ -142,7 +142,7 @@ class NativeCryptographyProviderBuilder
 
   create(): ICryptographyProvider {
     assertWebCrypto();
-    return new CryptographyProvider(this.configuration, systemSources);
+    return new CryptographyProvider(this.configuration, nativeSources);
   }
 }
 
