@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.3.0...cryptography-v0.3.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **playground:** use the released version ([#36](https://github.com/solidora/cryptography-ts/issues/36)) ([fbc0640](https://github.com/solidora/cryptography-ts/commit/fbc06409817055e16bcab2f2cda64a53d7aaefa1)), refs [#35](https://github.com/solidora/cryptography-ts/issues/35)
+
 ## [0.3.0](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.2.0...cryptography-v0.3.0) (2026-12-27)
 
 
