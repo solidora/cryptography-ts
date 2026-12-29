@@ -17,6 +17,7 @@ import {
   createCryptographyProvider as createDeterministic,
   testSigningKeyPairs,
 } from "../src/deterministic.ts";
+import { toBase64Url } from "../src/bytes.ts";
 import { hex, unhex } from "./helpers.ts";
 
 /** What `crypto.subtle.generateKey` gives for a signing algorithm. */
@@ -239,8 +240,12 @@ describe("RS256", () => {
   });
 
   test("refuses keys shorter than 2048 bits", async () => {
-    // A made-up modulus of 1024 bits, all ones: only its length matters.
-    const serializedKey = { kty: "RSA", n: `${"_".repeat(170)}8`, e: "AQAB" };
+    // The key is written by hand rather than generated: CodeQL reports any code that generates an
+    // RSA key this short, even in a test. It is not a real key, only the modulus length matters.
+    const modulus1024 = new Uint8Array(1024 / 8).fill(0xff);
+    const exponent = Uint8Array.of(1, 0, 1); // 65537, the usual one
+    const serializedKey = { kty: "RSA", n: toBase64Url(modulus1024), e: toBase64Url(exponent) };
+
     await expect(
       signing.importPublicKey({ algorithm, format: "jwk", serializedKey }),
     ).rejects.toThrow(
