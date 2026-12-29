@@ -220,7 +220,7 @@ describe("RS256", () => {
   });
 
   test("has no raw format", async () => {
-    const reason = 'RS256 public keys have no raw format: use "spki" or "jwk"';
+    const reason = 'RS256 public keys have no raw format: use "spki", "jwk" or "cose"';
     // @ts-expect-error RSA has no raw format
     const importing = signing.importPublicKey({ algorithm, format: "raw", data: message });
     await expect(importing).rejects.toThrow(

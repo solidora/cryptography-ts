@@ -91,7 +91,7 @@ export type SigningPrivateKeySource =
 
 /** Where an imported signing public key comes from. */
 export type SigningPublicKeySource =
-  | { format: "raw" | "spki"; data: Uint8Array }
+  | { format: "raw" | "spki" | "cose"; data: Uint8Array }
   | { format: "jwk"; data: IJsonWebKey };
 
 /**
@@ -99,7 +99,7 @@ export type SigningPublicKeySource =
  * `"RS256"` excludes `"raw"`.
  */
 export type SigningPublicKeyFormat<TAlgorithmName extends string = string> =
-  TAlgorithmName extends "RS256" ? "spki" | "jwk" : "raw" | "spki" | "jwk";
+  TAlgorithmName extends "RS256" ? "spki" | "jwk" | "cose" : "raw" | "spki" | "jwk" | "cose";
 
 /** A public key to import: `format` is `"spki"` by default. */
 export type SigningPublicKeyImport<TAlgorithmName extends string = string> =

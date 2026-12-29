@@ -7,15 +7,15 @@ const COORDINATE_BYTES = { "ECDSA-P256": 32, "ECDSA-P384": 48 } as const;
 const malformed = (): TypeError =>
   new TypeError("signature is not a DER-encoded ECDSA signature of this algorithm");
 
-/** Whether `value` is the shortest DER writing of an integer of 0 or more. */
+/** Whether `value` is the shortest DER writing of an integer of 0 or more; never when empty. */
 const isMinimalUnsigned = ([first, second = 0x80]: Uint8Array): boolean =>
   first < 0x80 && (first !== 0 || second >= 0x80);
 
 /** The bytes of the DER integer at `offset`, with its leading zero if it has one. */
 function readInteger(signature: Uint8Array, offset: number): Uint8Array {
-  const length = signature[offset + 1] ?? 0;
+  const length = signature[offset + 1];
   const value = signature.subarray(offset + 2, offset + 2 + length);
-  if (signature[offset] !== 0x02 || length === 0 || value.length !== length) throw malformed();
+  if (signature[offset] !== 0x02 || value.length !== length) throw malformed();
   if (!isMinimalUnsigned(value)) throw malformed();
   return value;
 }

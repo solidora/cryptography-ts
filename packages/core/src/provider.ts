@@ -344,6 +344,7 @@ const publicKeyFormats = [
   "raw",
   "spki",
   "jwk",
+  "cose",
 ] as const satisfies readonly SigningPublicKeyFormat[];
 
 /** The algorithm each signing key was generated or imported with, by any provider. */

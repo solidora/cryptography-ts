@@ -1,4 +1,5 @@
 import { fromBuffer } from "./bytes.ts";
+import { coseForExport, coseMembersForImport, type CoseProfile } from "./cose.ts";
 import { jwkForExport, jwkForImport, type JwkProfile } from "./jwk.ts";
 import type {
   ICipherInput,
@@ -144,6 +145,7 @@ interface VerificationProfile<TName extends string> {
   key: WebCryptoAlgorithm;
   signature: WebCryptoAlgorithm;
   jwk: JwkProfile;
+  cose: CoseProfile;
   /** A valid public key, imported to probe support. */
   probeKey: SigningPublicKeySource;
   /** Whether public keys have a raw format. */
@@ -163,14 +165,22 @@ const fromHex = (hex: string): Uint8Array =>
 function verificationAlgorithm<TName extends string>(
   profile: VerificationProfile<TName>,
 ): ISignatureVerificationAlgorithm<TName> {
-  const { name, key, signature, jwk } = profile;
+  const { name, key, signature, jwk, cose } = profile;
   const assertFormat = (format: string): void => {
     if (format === "raw" && !profile.hasRawFormat) {
-      throw new TypeError(`${name} public keys have no raw format: use "spki" or "jwk"`);
+      throw new TypeError(`${name} public keys have no raw format: use "spki", "jwk" or "cose"`);
     }
   };
-  const importKey = (source: SigningPublicKeySource) =>
-    importSource(source, jwk, key, true, ["verify"]);
+  const importKey = async (source: SigningPublicKeySource) => {
+    const native =
+      source.format === "cose"
+        ? {
+            format: "jwk",
+            data: { kty: jwk.kty, crv: jwk.crv, ...coseMembersForImport(source.data, cose) },
+          }
+        : source;
+    return importSource(native, jwk, key, true, ["verify"]);
+  };
   return {
     name,
     isSupported: supportProbe(() => importKey(profile.probeKey)),
@@ -183,6 +193,9 @@ function verificationAlgorithm<TName extends string>(
       }),
     exportPublicKey: async (publicKey, format) => {
       assertFormat(format);
+      if (format === "cose") {
+        return coseForExport((await exportAs(publicKey, "jwk", jwk)) as IJsonWebKey, cose);
+      }
       return exportAs(publicKey, format, jwk);
     },
     verify: (publicKey, data, bytes) => subtle().verify(signature, publicKey, bytes, data),
@@ -214,6 +227,8 @@ export const ed25519SigningAlgorithm: ISigningAlgorithm<"Ed25519"> = signingAlgo
   key: { name: "Ed25519" },
   signature: { name: "Ed25519" },
   jwk: { kty: "OKP", crv: "Ed25519", algs: ["Ed25519", "EdDSA"] },
+  // -8 is EdDSA, which WebAuthn uses; -19 is Ed25519 (RFC 9864).
+  cose: { kty: 1, algs: [-8, -19], crv: 6, members: [[-2, "x"]], memberBytes: 32 },
   // RFC 8032, section 7.1, TEST 1.
   probeKey: {
     format: "raw",
@@ -222,6 +237,12 @@ export const ed25519SigningAlgorithm: ISigningAlgorithm<"Ed25519"> = signingAlgo
   hasRawFormat: true,
   canonical: (bytes) => bytes,
 });
+
+/** The coordinates of an EC public key, in COSE and in a JWK. */
+const EC_COSE_MEMBERS = [
+  [-2, "x"],
+  [-3, "y"],
+] as const;
 
 /** Order of the P-256 group. */
 export const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
@@ -259,6 +280,8 @@ export const ecdsaP256SigningAlgorithm: ISigningAlgorithm<"ECDSA-P256"> = signin
   key: { name: "ECDSA", namedCurve: "P-256" },
   signature: { name: "ECDSA", hash: "SHA-256" },
   jwk: { kty: "EC", crv: "P-256", algs: ["ES256"] },
+  // -7 is ES256, which WebAuthn uses; -9 is ESP256 (RFC 9864).
+  cose: { kty: 2, algs: [-7, -9], crv: 1, members: EC_COSE_MEMBERS, memberBytes: 32 },
   // RFC 6979, appendix A.2.5.
   probeKey: {
     format: "raw",
@@ -281,6 +304,8 @@ export const ecdsaP384SigningAlgorithm: ISigningAlgorithm<"ECDSA-P384"> = signin
   key: { name: "ECDSA", namedCurve: "P-384" },
   signature: { name: "ECDSA", hash: "SHA-384" },
   jwk: { kty: "EC", crv: "P-384", algs: ["ES384"] },
+  // -35 is ES384, which WebAuthn uses; -51 is ESP384 (RFC 9864).
+  cose: { kty: 2, algs: [-35, -51], crv: 2, members: EC_COSE_MEMBERS, memberBytes: 48 },
   // RFC 6979, appendix A.2.6.
   probeKey: {
     format: "raw",
@@ -307,6 +332,14 @@ export const rs256VerificationAlgorithm: ISignatureVerificationAlgorithm<"RS256"
     key: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     signature: { name: "RSASSA-PKCS1-v1_5" },
     jwk: { kty: "RSA", algs: ["RS256"] },
+    cose: {
+      kty: 3,
+      algs: [-257],
+      members: [
+        [-1, "n"],
+        [-2, "e"],
+      ],
+    },
     // RFC 7515, appendix A.2.
     probeKey: {
       format: "jwk",
