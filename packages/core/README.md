@@ -66,7 +66,7 @@ class NoteVault {
   ) {}
 
   seal(note: string) {
-    return this.cryptography.encryption.encrypt({ key: this.key, data: note });
+    return this.cryptography.encryption.encrypt({ key: this.key, plainData: note });
   }
 }
 
@@ -185,7 +185,7 @@ interface ICryptographyProvider {
 
 `messageAuthentication` creates and verifies codes that prove data comes from someone who has the key, with HMAC-SHA-256 by default.
 
-`encryption` encrypts and decrypts data, with AES-256-GCM.
+`encryption` encrypts and decrypts data, with AES-256-GCM. An optional `context`, such as a user id, isn't encrypted, but decrypting needs the same one.
 
 `signing` signs with a private key and verifies with the public one, with Ed25519 by default. An imported key can have another algorithm, which it keeps:
 
@@ -215,7 +215,7 @@ Every method takes one options object, and data is a `Uint8Array` or a string, e
 
 - `TypeError`: a wrong argument, such as a key of the wrong kind, or a failed import.
 - `RangeError`: a wrong length, or a used-up sequence.
-- `DecryptionError`: the data, key, nonce or associated data don't match.
+- `DecryptionError`: the data, key, nonce or context don't match.
 - `UnsupportedAlgorithmError`: the runtime lacks the algorithm, and every fallback you listed.
 
 The `verify` methods return `false` for a wrong signature or code: they don't throw.

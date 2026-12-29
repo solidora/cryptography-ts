@@ -153,8 +153,8 @@ export interface ICipherInput {
   nonce: Uint8Array;
   /** Plain data to encrypt, or encrypted data to decrypt. */
   data: Uint8Array;
-  /** Associated data: authenticated, not encrypted. */
-  additionalData?: Uint8Array;
+  /** The context: authenticated, not encrypted (the AEAD "additional data"). */
+  context?: Uint8Array;
 }
 
 /** An authenticated encryption algorithm, self-contained like `IHashAlgorithm`. */
@@ -175,7 +175,7 @@ export interface IEncryptionAlgorithm {
   exportKey(key: ICryptoKey, format: "raw" | "jwk"): Promise<Uint8Array | IJsonWebKey>;
   /** Encrypts; the result ends with the authentication tag. */
   encrypt(input: ICipherInput): Promise<Uint8Array>;
-  /** Decrypts; rejects when the data, key, nonce or associated data don't match. */
+  /** Decrypts; rejects when the data, key, nonce or context don't match. */
   decrypt(input: ICipherInput): Promise<Uint8Array>;
 }
 
@@ -262,7 +262,7 @@ export interface IAuthenticationKeyImporter {
   ): Promise<Exportable<AuthenticationKey>>;
   /**
    * Imports an authentication key, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importKey(options: SymmetricKeySource & IExportableOption): Promise<AuthenticationKey>;
 }
@@ -315,7 +315,7 @@ export interface IEncryptionKeyImporter {
   importKey(options: SymmetricKeySource & { exportable: true }): Promise<Exportable<EncryptionKey>>;
   /**
    * Imports an encryption key, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importKey(options: SymmetricKeySource & IExportableOption): Promise<EncryptionKey>;
 }
@@ -331,28 +331,29 @@ export interface IEncryptionKeyExporter {
 /** Encrypts. */
 export interface IEncrypter {
   /**
-   * Encrypts `data` under a fresh nonce: a nonce must never repeat with the same key.
-   * `additionalData` is the AEAD "associated data": authenticated but not encrypted (a header,
-   * a record id); decrypting needs the same value.
+   * Encrypts `plainData` under a fresh nonce: a nonce must never repeat with the same key.
+   * `context` ties the result to where it belongs (a user id, a record id): it is authenticated
+   * but NOT encrypted, it is not part of the result, and decrypting needs the same value.
+   * WebCrypto calls it `additionalData`, the AEAD "associated data".
    */
   encrypt(options: {
     key: EncryptionKey;
-    data: BytesLike;
-    additionalData?: BytesLike;
+    plainData: BytesLike;
+    context?: BytesLike;
   }): Promise<IEncrypted>;
 }
 
 /** Decrypts. */
 export interface IDecrypter {
   /**
-   * Decrypts what `encrypt` returned. `additionalData`: the same associated data as encrypt.
-   * @throws {DecryptionError} If the data, nonce, key or associated data don't match
+   * Decrypts what `encrypt` returned, given the same `context`.
+   * @throws {DecryptionError} If the data, nonce, key or context don't match
    * (tampering or a wrong key).
    */
   decrypt(options: {
     key: EncryptionKey;
     encrypted: IEncrypted;
-    additionalData?: BytesLike;
+    context?: BytesLike;
   }): Promise<Uint8Array>;
 }
 
@@ -385,7 +386,7 @@ export interface ISigningPublicKeyImporter {
   /**
    * Imports a public key of the given algorithm, whatever the provider's own: the key remembers
    * it. Choose the algorithm from what you stored with the key, never from the signed message.
-   * @throws {TypeError} If the data is malformed or names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
    * @throws {UnsupportedAlgorithmError} If the runtime lacks the algorithm.
    */
   importPublicKey<TAlgorithmName extends string>(
@@ -395,7 +396,7 @@ export interface ISigningPublicKeyImporter {
   ): Promise<SigningPublicKey<TAlgorithmName>>;
   /**
    * Imports a public key of the provider's signing algorithm.
-   * @throws {TypeError} If the data is malformed or names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
    */
   importPublicKey(
     options: { algorithm?: undefined } & SigningPublicKeyImport,
@@ -414,7 +415,7 @@ export interface ISigningPrivateKeyImporter {
   /**
    * Imports a private key of the given algorithm, whatever the provider's own: the key remembers
    * it. Not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
    * @throws {UnsupportedAlgorithmError} If the runtime lacks the algorithm.
    */
   importPrivateKey<TAlgorithmName extends string>(
@@ -428,7 +429,7 @@ export interface ISigningPrivateKeyImporter {
   ): Promise<Exportable<SigningPrivateKey>>;
   /**
    * Imports a private key of the provider's signing algorithm, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importPrivateKey(
     options: SigningPrivateKeySource & { algorithm?: undefined } & IExportableOption,

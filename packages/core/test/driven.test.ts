@@ -42,7 +42,7 @@ describe("asDrivenBy", () => {
       format: "raw",
       serializedKey: new Uint8Array(32),
     });
-    const { nonce } = await provider.encryption.encrypt({ key, data: "x" });
+    const { nonce } = await provider.encryption.encrypt({ key, plainData: "x" });
     expect(nonce).toEqual(Uint8Array.from({ length: 12 }, (_, index) => 3 + index));
     expect(source.lengths).toEqual([3, 12]);
   });

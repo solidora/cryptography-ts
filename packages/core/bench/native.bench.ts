@@ -67,16 +67,16 @@ describe("messageAuthentication", () => {
 describe("encryption", () => {
   test("AES-256-GCM", async ({ bench }) => {
     const key = await provider.encryption.generateKey();
-    const small = await provider.encryption.encrypt({ key, data: SMALL });
-    const large = await provider.encryption.encrypt({ key, data: LARGE });
+    const small = await provider.encryption.encrypt({ key, plainData: SMALL });
+    const large = await provider.encryption.encrypt({ key, plainData: LARGE });
     await bench("AES-256-GCM encrypt 64 B", async () => {
-      await provider.encryption.encrypt({ key, data: SMALL });
+      await provider.encryption.encrypt({ key, plainData: SMALL });
     }).run();
     await bench("AES-256-GCM decrypt 64 B", async () => {
       await provider.encryption.decrypt({ key, encrypted: small });
     }).run();
     await bench("AES-256-GCM encrypt 64 KiB", async () => {
-      await provider.encryption.encrypt({ key, data: LARGE });
+      await provider.encryption.encrypt({ key, plainData: LARGE });
     }).run();
     await bench("AES-256-GCM decrypt 64 KiB", async () => {
       await provider.encryption.decrypt({ key, encrypted: large });

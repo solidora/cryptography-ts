@@ -49,7 +49,7 @@ test("keys of one role cannot be used for another", async () => {
   const { encryption, messageAuthentication, signing } = provider;
   const signature = new Uint8Array(64);
   // @ts-expect-error an authentication key does not encrypt
-  const encrypted = encryption.encrypt({ key: authenticationKey, data: "x" });
+  const encrypted = encryption.encrypt({ key: authenticationKey, plainData: "x" });
   // @ts-expect-error an encryption key does not authenticate
   const code = messageAuthentication.create({ key: encryptionKey, data: "x" });
   // @ts-expect-error a public key does not sign

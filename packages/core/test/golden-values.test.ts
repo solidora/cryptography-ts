@@ -153,19 +153,18 @@ describe("encryption.json", () => {
         )
         .create();
       const generated = await provider.encryption.generateKey();
-      const associated =
-        additionalData === undefined ? {} : { additionalData: dataOf(additionalData) };
+      const context = additionalData === undefined ? {} : { context: dataOf(additionalData) };
       const result = await provider.encryption.encrypt({
         key: generated,
-        data: dataOf(data),
-        ...associated,
+        plainData: dataOf(data),
+        ...context,
       });
       expect(hex(result.nonce)).toBe(nonce);
       expect(hex(result.data)).toBe(encrypted);
       const plain = await provider.encryption.decrypt({
         key: generated,
         encrypted: result,
-        ...associated,
+        ...context,
       });
       const expected = dataOf(data);
       expect(hex(plain)).toBe(

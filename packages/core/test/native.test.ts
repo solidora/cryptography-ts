@@ -245,8 +245,8 @@ describe("encryption", () => {
 
   test("encrypts under a fresh 12-byte nonce, and decrypts", async () => {
     const key = await encryption.generateKey();
-    const first = await encryption.encrypt({ key, data: "secret" });
-    const second = await encryption.encrypt({ key, data: "secret" });
+    const first = await encryption.encrypt({ key, plainData: "secret" });
+    const second = await encryption.encrypt({ key, plainData: "secret" });
     expect(first.nonce).toHaveLength(12);
     expect(first.data).toHaveLength(6 + 16);
     expect(first.nonce).not.toEqual(second.nonce);
@@ -257,26 +257,24 @@ describe("encryption", () => {
 
   test("encrypts empty data", async () => {
     const key = await encryption.generateKey();
-    const encrypted = await encryption.encrypt({ key, data: new Uint8Array() });
+    const encrypted = await encryption.encrypt({ key, plainData: new Uint8Array() });
     expect(encrypted.data).toHaveLength(16);
     expect(await encryption.decrypt({ key, encrypted })).toEqual(new Uint8Array());
   });
 
-  test("authenticates the associated data", async () => {
+  test("authenticates the context", async () => {
     const key = await encryption.generateKey();
-    const encrypted = await encryption.encrypt({ key, data: "secret", additionalData: "record 1" });
-    expect(await encryption.decrypt({ key, encrypted, additionalData: "record 1" })).toHaveLength(
-      6,
+    const encrypted = await encryption.encrypt({ key, plainData: "secret", context: "record 1" });
+    expect(await encryption.decrypt({ key, encrypted, context: "record 1" })).toHaveLength(6);
+    await expect(encryption.decrypt({ key, encrypted, context: "record 2" })).rejects.toThrow(
+      DecryptionError,
     );
-    await expect(
-      encryption.decrypt({ key, encrypted, additionalData: "record 2" }),
-    ).rejects.toThrow(DecryptionError);
     await expect(encryption.decrypt({ key, encrypted })).rejects.toThrow(DecryptionError);
   });
 
   test("throws a DecryptionError on tampering or a wrong key", async () => {
     const key = await encryption.generateKey();
-    const encrypted = await encryption.encrypt({ key, data: "secret" });
+    const encrypted = await encryption.encrypt({ key, plainData: "secret" });
     const tampered = {
       ...encrypted,
       data: encrypted.data.map((byte, i) => (i === 0 ? byte ^ 1 : byte)),
@@ -287,7 +285,7 @@ describe("encryption", () => {
     expect(error).toBeInstanceOf(DecryptionError);
     expect(error).toMatchObject({
       name: "DecryptionError",
-      message: "Decryption failed: the data, key, nonce or associated data do not match",
+      message: "Decryption failed: the data, key, nonce or context do not match",
     });
     expect((error as Error).cause).toBeDefined();
     await expect(
@@ -306,7 +304,7 @@ describe("encryption", () => {
     const jwk = await encryption.exportKey({ key, format: "jwk" });
     expect(jwk).toMatchObject({ kty: "oct", alg: "A256GCM" });
     const again = await encryption.importKey({ format: "jwk", serializedKey: jwk });
-    const encrypted = await encryption.encrypt({ key, data: "x" });
+    const encrypted = await encryption.encrypt({ key, plainData: "x" });
     expect(await encryption.decrypt({ key: again, encrypted })).toEqual(Uint8Array.of(0x78));
     expect((await encryption.generateKey({ exportable: true })).extractable).toBe(true);
   });
@@ -321,13 +319,13 @@ describe("encryption", () => {
 
   test("refuses bad arguments", async () => {
     const key = await encryption.generateKey();
-    const encrypted = await encryption.encrypt({ key, data: "x" });
+    const encrypted = await encryption.encrypt({ key, plainData: "x" });
     await expect(
-      encryption.encrypt({ key: fakeKey("secret", ["decrypt"]), data: "x" }),
+      encryption.encrypt({ key: fakeKey("secret", ["decrypt"]), plainData: "x" }),
     ).rejects.toThrow(new TypeError("key must be a secret key allowed to encrypt"));
-    await expect(
-      encryption.encrypt({ key, data: "x", additionalData: 3 as never }),
-    ).rejects.toThrow(new TypeError("additionalData must be a Uint8Array or a string"));
+    await expect(encryption.encrypt({ key, plainData: "x", context: 3 as never })).rejects.toThrow(
+      new TypeError("context must be a Uint8Array or a string"),
+    );
     await expect(encryption.decrypt({ key, encrypted: undefined as never })).rejects.toThrow(
       new TypeError("encrypted must be what encrypt returned"),
     );
@@ -347,7 +345,7 @@ describe("encryption", () => {
 
   test("turns WebCrypto failures into TypeErrors", async () => {
     await expect(
-      encryption.encrypt({ key: fakeKey("secret", ["encrypt"]), data: "x" }),
+      encryption.encrypt({ key: fakeKey("secret", ["encrypt"]), plainData: "x" }),
     ).rejects.toThrow(/^Could not encrypt: /);
   });
 });

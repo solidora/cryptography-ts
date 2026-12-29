@@ -51,10 +51,10 @@ export const done: Promise<void> = scenario({
   },
   "encryption golden value, then the nonce sequence ends": async () => {
     const key = await provider.encryption.generateKey();
-    const encrypted = await provider.encryption.encrypt({ key, data: "x" });
+    const encrypted = await provider.encryption.encrypt({ key, plainData: "x" });
     checkBytes(encrypted.data, "3fdd7d5cb8a1854a65a382b05361a49ea9", "AES-256-GCM of x");
     await checkRejects(
-      () => provider.encryption.encrypt({ key, data: "x" }),
+      () => provider.encryption.encrypt({ key, plainData: "x" }),
       RangeError,
       "2nd nonce",
     );
@@ -65,7 +65,7 @@ export const done: Promise<void> = scenario({
       .asDrivenBy((drive) => drive.withSource({ generateBytes: ({ length }) => counting(length) }))
       .create();
     const key = await driven.encryption.generateKey();
-    const encrypted = await driven.encryption.encrypt({ key, data: "x" });
+    const encrypted = await driven.encryption.encrypt({ key, plainData: "x" });
     checkBytes(encrypted.data, "3fdd7d5cb8a1854a65a382b05361a49ea9", "AES-256-GCM of x");
     const seeded = createCryptographyProvider()
       .asDrivenBy((drive) =>

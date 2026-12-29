@@ -104,18 +104,18 @@ export const done: Promise<void> = scenario({
     const key = await provider.encryption.generateKey();
     const encrypted = await provider.encryption.encrypt({
       key,
-      data: "secret",
-      additionalData: "header",
+      plainData: "secret",
+      context: "header",
     });
     check(encrypted.nonce.length === 12, "12-byte nonce");
-    const plain = await provider.encryption.decrypt({ key, encrypted, additionalData: "header" });
+    const plain = await provider.encryption.decrypt({ key, encrypted, context: "header" });
     check(new TextDecoder().decode(plain) === "secret", "decrypts");
-    const empty = await provider.encryption.encrypt({ key, data: "" });
+    const empty = await provider.encryption.encrypt({ key, plainData: "" });
     check(empty.data.length === 16, "empty data encrypts to the tag alone");
     await checkRejects(
       () => provider.encryption.decrypt({ key, encrypted }),
       DecryptionError,
-      "wrong associated data",
+      "wrong context",
     );
   },
 });

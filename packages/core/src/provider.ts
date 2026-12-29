@@ -306,24 +306,24 @@ function encryptionGroup(
       ).exportKey(checked, assertFormat(format, ["raw", "jwk"] as const))) as never;
     },
     async encrypt(options): Promise<IEncrypted> {
-      const { key: value, data, additionalData } = assertOptions(options, "encrypt");
+      const { key: value, plainData, context } = assertOptions(options, "encrypt");
       const checked = key(value, "encrypt");
-      const plain = toBytes(data as BytesLike, "data");
-      const associated = optionalBytes(additionalData as BytesLike | undefined, "additionalData");
+      const data = toBytes(plainData as BytesLike, "plainData");
+      const contextBytes = optionalBytes(context as BytesLike | undefined, "context");
       const algorithm = await encryption.resolve();
       const nonce = sources.nonce(algorithm);
       const encrypted = await operating("encrypt", () =>
-        algorithm.encrypt({ key: checked, nonce, data: plain, additionalData: associated }),
+        algorithm.encrypt({ key: checked, nonce, data, context: contextBytes }),
       );
       return { nonce, data: encrypted };
     },
     async decrypt(options) {
-      const { key: value, encrypted, additionalData } = assertOptions(options, "decrypt");
+      const { key: value, encrypted, context } = assertOptions(options, "decrypt");
       const checked = key(value, "decrypt");
       if (!isObject(encrypted)) throw new TypeError("encrypted must be what encrypt returned");
       const nonce = assertBytes(encrypted.nonce, "encrypted.nonce");
       const data = assertBytes(encrypted.data, "encrypted.data");
-      const associated = optionalBytes(additionalData as BytesLike | undefined, "additionalData");
+      const contextBytes = optionalBytes(context as BytesLike | undefined, "context");
       const algorithm = await encryption.resolve();
       if (nonce.length !== algorithm.nonceBytes) {
         throw new RangeError(
@@ -331,7 +331,7 @@ function encryptionGroup(
         );
       }
       try {
-        return await algorithm.decrypt({ key: checked, nonce, data, additionalData: associated });
+        return await algorithm.decrypt({ key: checked, nonce, data, context: contextBytes });
       } catch (cause) {
         throw new DecryptionError(cause);
       }

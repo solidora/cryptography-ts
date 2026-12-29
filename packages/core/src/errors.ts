@@ -24,11 +24,11 @@ export class UnsupportedAlgorithmError extends Error {
   }
 }
 
-/** Decryption failed: tampered data, or a wrong key, nonce or associated data. */
+/** Decryption failed: tampered data, or a wrong key, nonce or context. */
 export class DecryptionError extends Error {
   /** Wraps the runtime's own error as `cause`. */
   constructor(cause: unknown) {
-    super("Decryption failed: the data, key, nonce or associated data do not match", { cause });
+    super("Decryption failed: the data, key, nonce or context do not match", { cause });
     this.name = "DecryptionError";
   }
 }

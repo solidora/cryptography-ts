@@ -70,7 +70,7 @@ describe("createCryptographyProvider (deterministic)", () => {
       /withFixedSigningKeyPair\(\) or withSigningKeyPairSequence\(\)/,
     );
     const key = await provider.encryption.importKey({ format: "raw", serializedKey: bytes(32, 1) });
-    await expect(provider.encryption.encrypt({ key, data: "x" })).rejects.toThrow(
+    await expect(provider.encryption.encrypt({ key, plainData: "x" })).rejects.toThrow(
       /withFixedNonce\(\) or withNonceSequence\(\)/,
     );
   });
@@ -245,7 +245,9 @@ describe("Sequence end (whenExhausted)", () => {
       .create();
     for (let call = 0; call < 2; call++) {
       const key = await provider.encryption.generateKey();
-      expect((await provider.encryption.encrypt({ key, data: "x" })).nonce).toEqual(bytes(12, 1));
+      expect((await provider.encryption.encrypt({ key, plainData: "x" })).nonce).toEqual(
+        bytes(12, 1),
+      );
       await provider.messageAuthentication.generateKey();
       await provider.signing.generateKeyPair();
     }
@@ -286,10 +288,10 @@ describe("encryption", () => {
       .asArranged((arrange) => arrange.withFixedEncryptionKey(key).withFixedNonce(nonce))
       .create();
     const generated = await provider.encryption.generateKey();
-    const first = await provider.encryption.encrypt({ key: generated, data: "secret" });
+    const first = await provider.encryption.encrypt({ key: generated, plainData: "secret" });
     const second = await provider.encryption.encrypt({
       key: await provider.encryption.generateKey(),
-      data: "secret",
+      plainData: "secret",
     });
     expect(first).toEqual(second);
     expect(first.nonce).toEqual(nonce);
@@ -304,7 +306,7 @@ describe("encryption", () => {
       .create();
     const encrypted = await provider.encryption.encrypt({
       key: await provider.encryption.generateKey(),
-      data: "x",
+      plainData: "x",
     });
     const native = createNative().asNative().create();
     const nativeKey = await native.encryption.importKey({ format: "raw", serializedKey: key });
@@ -328,8 +330,8 @@ describe("encryption", () => {
     await expect(provider.encryption.generateKey()).rejects.toThrow(
       new RangeError(exhausted("encryption key", 2)),
     );
-    await provider.encryption.encrypt({ key: first, data: "x" });
-    await expect(provider.encryption.encrypt({ key: first, data: "x" })).rejects.toThrow(
+    await provider.encryption.encrypt({ key: first, plainData: "x" });
+    await expect(provider.encryption.encrypt({ key: first, plainData: "x" })).rejects.toThrow(
       new RangeError(exhausted("nonce", 1)),
     );
   });
@@ -346,7 +348,7 @@ describe("encryption", () => {
       .asArranged((arrange) => arrange.withFixedNonce(bytes(16, 1)))
       .create();
     const generated = await provider.encryption.importKey({ format: "raw", serializedKey: key });
-    await expect(provider.encryption.encrypt({ key: generated, data: "x" })).rejects.toThrow(
+    await expect(provider.encryption.encrypt({ key: generated, plainData: "x" })).rejects.toThrow(
       new RangeError("AES-256-GCM nonces are 12 bytes, the declared nonce holds 16"),
     );
   });

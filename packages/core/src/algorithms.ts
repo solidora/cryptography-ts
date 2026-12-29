@@ -104,11 +104,11 @@ export const sha512HashAlgorithm: IHashAlgorithm = hashAlgorithm("SHA-512", 1024
 const AES_256_GCM_KEY_BYTES = 32;
 const aesGcm = { name: "AES-GCM", length: 256 };
 const aesProfile: JwkProfile = { kty: "oct", algs: ["A256GCM"] };
-const aesParameters = ({ nonce, additionalData }: ICipherInput) => ({
+const aesParameters = ({ nonce, context }: ICipherInput) => ({
   name: "AES-GCM",
   iv: nonce,
   tagLength: 128,
-  ...(additionalData === undefined ? {} : { additionalData }),
+  ...(context === undefined ? {} : { additionalData: context }),
 });
 
 /**
