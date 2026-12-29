@@ -29,7 +29,9 @@ Your code says what it needs ("encrypt this with that key") instead of how to co
 ## Features
 
 - **Several modes**: native, arranged (keys and nonces you declare), and driven by a byte source - same API for production and tests.
-- **Ready-to-use defaults**: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519, with SHA-384, SHA-512 and ECDSA P-256 as alternatives.
+- **Ready-to-use defaults**: SHA-256, HMAC-SHA-256, AES-256-GCM and Ed25519, with SHA-384, SHA-512, ECDSA P-256 and ECDSA P-384 as alternatives.
+- **An algorithm per key**: one provider verifies Ed25519, ES256, ES384 and RS256 signatures, each with the algorithm its key was imported with.
+- **Standard key formats**: public keys as SPKI, JWK, COSE or raw bytes, readable by any other library.
 - **Safe nonces**: `encrypt` draws a fresh nonce and returns it with the data.
 - **Typed keys**: a key of the wrong kind doesn't compile, and neither does exporting a key that isn't exportable.
 - **No default silent fallback**: an unsupported algorithm throws unless you list the other ones to fall back to.
@@ -185,7 +187,25 @@ interface ICryptographyProvider {
 
 `encryption` encrypts and decrypts data, with AES-256-GCM.
 
-`signing` signs with a private key and verifies with the public one, with Ed25519 by default.
+`signing` signs with a private key and verifies with the public one, with Ed25519 by default. An imported key can have another algorithm, which it keeps:
+
+```typescript
+import {
+  createCryptographyProvider,
+  ecdsaP256SigningAlgorithm,
+  ecdsaSignatureFromDer,
+} from "@solidora/cryptography";
+
+const { signing } = createCryptographyProvider().asNative().create();
+
+const algorithm = ecdsaP256SigningAlgorithm;
+const publicKey = await signing.importPublicKey({ algorithm, data: spki });
+// passkeys and X.509 write ECDSA signatures in DER
+const signature = ecdsaSignatureFromDer(derSignature, algorithm);
+const isValid = await signing.verify({ publicKey, data, signature });
+```
+
+`rs256VerificationAlgorithm` only verifies: it can't be a provider's signing algorithm.
 
 `assertUsable()` checks upfront that the runtime supports the chosen algorithms.
 
