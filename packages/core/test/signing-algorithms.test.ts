@@ -50,13 +50,13 @@ describe("an algorithm chosen on import", () => {
       const privateKey = await signing.importPrivateKey({
         algorithm: algorithm as ISigningAlgorithm,
         format: "pkcs8",
-        data: pkcs8,
+        serializedKey: pkcs8,
         exportable: true,
       });
       const publicKey = await signing.importPublicKey({
         algorithm: algorithm as ISigningAlgorithm,
         format: "raw",
-        data: raw,
+        serializedKey: raw,
       });
       const signature = await signing.sign({ privateKey, data: message });
       expect(await signing.verify({ publicKey, data: message, signature })).toBe(true);
@@ -110,7 +110,7 @@ describe("an algorithm chosen on import", () => {
     const publicKey = await signing.importPublicKey({
       algorithm: custom,
       format: "raw",
-      data: testSigningKeyPairs.ed25519[0]!.publicKey,
+      serializedKey: testSigningKeyPairs.ed25519[0]!.publicKey,
     });
     expect(await signing.verify({ publicKey, data: message, signature })).toBe(true);
 
@@ -128,11 +128,15 @@ describe("an algorithm chosen on import", () => {
     const privateKey = await provider.signing.importPrivateKey({
       algorithm,
       format: "pkcs8",
-      data,
+      serializedKey: data,
     });
     const signature = await provider.signing.sign({ privateKey, data: message });
     expect(await provider.signing.sign({ privateKey, data: message })).toEqual(signature);
-    const publicKey = await signing.importPublicKey({ algorithm, format: "raw", data: raw });
+    const publicKey = await signing.importPublicKey({
+      algorithm,
+      format: "raw",
+      serializedKey: raw,
+    });
     expect(await signing.verify({ publicKey, data: message, signature })).toBe(true);
   });
 
@@ -143,12 +147,15 @@ describe("an algorithm chosen on import", () => {
       .create();
     const data = spkiOf(foreign.RS256.publicKey);
     await expect(
-      provider.signing.importPublicKey({ algorithm: rs256VerificationAlgorithm, data }),
+      provider.signing.importPublicKey({
+        algorithm: rs256VerificationAlgorithm,
+        serializedKey: data,
+      }),
     ).rejects.toThrow(UnsupportedAlgorithmError);
     // The same for a key imported elsewhere.
     const publicKey = await signing.importPublicKey({
       algorithm: rs256VerificationAlgorithm,
-      data,
+      serializedKey: data,
     });
     await expect(
       provider.signing.verify({ publicKey, data: message, signature: new Uint8Array(256) }),
@@ -157,7 +164,7 @@ describe("an algorithm chosen on import", () => {
 
   test.each([null, "RS256", {}])("refuses %j as an algorithm", async (algorithm) => {
     await expect(
-      signing.importPublicKey({ algorithm: algorithm as never, data: new Uint8Array(32) }),
+      signing.importPublicKey({ algorithm: algorithm as never, serializedKey: new Uint8Array(32) }),
     ).rejects.toThrow(
       new TypeError("algorithm must be a signing algorithm, e.g. ecdsaP256SigningAlgorithm"),
     );
@@ -169,13 +176,13 @@ describe("the format of a public key", () => {
     const { publicKey } = await signing.generateKeyPair();
     const spki = await signing.exportPublicKey({ key: publicKey });
     expect(spki).toEqual(await signing.exportPublicKey({ key: publicKey, format: "spki" }));
-    const imported = await signing.importPublicKey({ data: spki });
+    const imported = await signing.importPublicKey({ serializedKey: spki });
     expect(await signing.exportPublicKey({ key: imported })).toEqual(spki);
   });
 
   test("is one of the known ones", async () => {
     await expect(
-      signing.importPublicKey({ format: "pem", data: new Uint8Array(1) } as never),
+      signing.importPublicKey({ format: "pem", serializedKey: new Uint8Array(1) } as never),
     ).rejects.toThrow(/^format must be "raw" or "spki" or "jwk"/);
   });
 });
@@ -188,7 +195,7 @@ describe("exports are plain native formats", () => {
     const data = spkiOf(foreign[algorithm.name].publicKey);
     const key: SigningPublicKey = await signing.importPublicKey({
       algorithm: algorithm as ISigningAlgorithm,
-      data,
+      serializedKey: data,
     });
     expect(await signing.exportPublicKey({ key })).toEqual(data);
     const jwk = await signing.exportPublicKey({ key, format: "jwk" });
@@ -197,7 +204,7 @@ describe("exports are plain native formats", () => {
     const back = await signing.importPublicKey({
       algorithm: algorithm as ISigningAlgorithm,
       format: "jwk",
-      data: (await crypto.subtle.exportKey("jwk", imported)) as never,
+      serializedKey: (await crypto.subtle.exportKey("jwk", imported)) as never,
     });
     expect(await signing.exportPublicKey({ key: back })).toEqual(data);
   });
@@ -206,7 +213,7 @@ describe("exports are plain native formats", () => {
 describe("RS256", () => {
   const algorithm = rs256VerificationAlgorithm;
   const imported = () =>
-    signing.importPublicKey({ algorithm, data: spkiOf(foreign.RS256.publicKey) });
+    signing.importPublicKey({ algorithm, serializedKey: spkiOf(foreign.RS256.publicKey) });
 
   test("verifies signatures made elsewhere", async () => {
     const publicKey = await imported();
@@ -222,7 +229,7 @@ describe("RS256", () => {
   test("has no raw format", async () => {
     const reason = 'RS256 public keys have no raw format: use "spki", "jwk" or "cose"';
     // @ts-expect-error RSA has no raw format
-    const importing = signing.importPublicKey({ algorithm, format: "raw", data: message });
+    const importing = signing.importPublicKey({ algorithm, format: "raw", serializedKey: message });
     await expect(importing).rejects.toThrow(
       new TypeError(`Could not import the public key: ${reason}`),
     );
@@ -233,7 +240,9 @@ describe("RS256", () => {
 
   test("refuses keys shorter than 2048 bits", async () => {
     const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 1024 });
-    await expect(signing.importPublicKey({ algorithm, data: spkiOf(publicKey) })).rejects.toThrow(
+    await expect(
+      signing.importPublicKey({ algorithm, serializedKey: spkiOf(publicKey) }),
+    ).rejects.toThrow(
       new TypeError("Could not import the public key: the RSA key is 1024 bits, shorter than 2048"),
     );
   });
@@ -243,8 +252,12 @@ describe("RS256", () => {
       // @ts-expect-error RS256 only verifies
       createCryptographyProvider().asNative().withSigningAlgorithm(algorithm);
     expectTypeOf(typeOnly).toBeFunction();
-    // @ts-expect-error RS256 only verifies
-    const importing = signing.importPrivateKey({ algorithm, format: "pkcs8", data: message });
+    const importing = signing.importPrivateKey({
+      // @ts-expect-error RS256 only verifies
+      algorithm,
+      format: "pkcs8",
+      serializedKey: message,
+    });
     await expect(importing).rejects.toThrow(
       new TypeError("RS256 can only verify signatures here, not sign"),
     );
@@ -271,7 +284,7 @@ describe("ecdsaSignatureFromDer", () => {
     const { privateKey, publicKey: foreignKey } = foreign[algorithm.name];
     const publicKey = await signing.importPublicKey({
       algorithm: algorithm as ISigningAlgorithm,
-      data: spkiOf(foreignKey),
+      serializedKey: spkiOf(foreignKey),
     });
     // Enough to meet integers with a leading zero and shorter ones.
     for (let i = 0; i < 40; i++) {
@@ -322,10 +335,10 @@ describe("ecdsaSignatureFromDer", () => {
 test("imported keys carry their algorithm in their type", async () => {
   const { privateKey, publicKey } = testSigningKeyPairs.ecdsaP384[0]!;
   const algorithm = ecdsaP384SigningAlgorithm;
-  const key = await signing.importPublicKey({ algorithm, format: "raw", data: publicKey });
+  const key = await signing.importPublicKey({ algorithm, format: "raw", serializedKey: publicKey });
   expectTypeOf(key).toEqualTypeOf<SigningPublicKey<"ECDSA-P384">>();
   expectTypeOf(key).toExtend<SigningPublicKey>();
-  const source = { format: "pkcs8", data: privateKey } as const;
+  const source = { format: "pkcs8", serializedKey: privateKey } as const;
   expectTypeOf(await signing.importPrivateKey({ algorithm, ...source })).toEqualTypeOf<
     SigningPrivateKey<"ECDSA-P384">
   >();
@@ -334,6 +347,6 @@ test("imported keys carry their algorithm in their type", async () => {
   ).toEqualTypeOf<Exportable<SigningPrivateKey<"ECDSA-P384">>>();
   const { publicKey: plain } = await signing.generateKeyPair();
   expectTypeOf(
-    await signing.importPublicKey({ data: await signing.exportPublicKey({ key: plain }) }),
+    await signing.importPublicKey({ serializedKey: await signing.exportPublicKey({ key: plain }) }),
   ).toEqualTypeOf<SigningPublicKey>();
 });

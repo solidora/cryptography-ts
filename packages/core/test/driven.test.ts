@@ -38,7 +38,10 @@ describe("asDrivenBy", () => {
     const source = countingSource();
     const provider = driven(source).create();
     expect(provider.secureRandomness.generateBytes({ length: 3 })).toEqual(Uint8Array.of(0, 1, 2));
-    const key = await provider.encryption.importKey({ format: "raw", data: new Uint8Array(32) });
+    const key = await provider.encryption.importKey({
+      format: "raw",
+      serializedKey: new Uint8Array(32),
+    });
     const { nonce } = await provider.encryption.encrypt({ key, data: "x" });
     expect(nonce).toEqual(Uint8Array.from({ length: 12 }, (_, index) => 3 + index));
     expect(source.lengths).toEqual([3, 12]);
@@ -111,7 +114,7 @@ describe("asDrivenBy", () => {
       const imported = await native.signing.importPublicKey({
         algorithm,
         format: "raw",
-        data: expected.publicKey,
+        serializedKey: expected.publicKey,
       });
       expect(await native.signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
     },

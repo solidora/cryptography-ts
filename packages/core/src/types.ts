@@ -79,20 +79,20 @@ export interface IJsonWebKey {
   [member: string]: unknown;
 }
 
-/** Where an imported symmetric key comes from. */
+/** Where an imported symmetric key comes from: `serializedKey` is WebCrypto's `keyData`. */
 export type SymmetricKeySource =
-  | { format: "raw"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "raw"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
-/** Where an imported signing private key comes from. */
+/** Where an imported signing private key comes from: `serializedKey` is WebCrypto's `keyData`. */
 export type SigningPrivateKeySource =
-  | { format: "pkcs8"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "pkcs8"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
 /** Where an imported signing public key comes from. */
 export type SigningPublicKeySource =
-  | { format: "raw" | "spki" | "cose"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "raw" | "spki" | "cose"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
 /**
  * The formats a public key of an algorithm can be written in. RSA keys have no raw format, so
@@ -101,10 +101,13 @@ export type SigningPublicKeySource =
 export type SigningPublicKeyFormat<TAlgorithmName extends string = string> =
   TAlgorithmName extends "RS256" ? "spki" | "jwk" | "cose" : "raw" | "spki" | "jwk" | "cose";
 
-/** A public key to import: `format` is `"spki"` by default. */
+/**
+ * A public key to import: `format` is `"spki"` by default, and `serializedKey` is WebCrypto's
+ * `keyData`.
+ */
 export type SigningPublicKeyImport<TAlgorithmName extends string = string> =
-  | { format?: Exclude<SigningPublicKeyFormat<TAlgorithmName>, "jwk">; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format?: Exclude<SigningPublicKeyFormat<TAlgorithmName>, "jwk">; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
 /** Whether a generated or imported key may be exported, `false` by default. */
 export interface IExportableOption {

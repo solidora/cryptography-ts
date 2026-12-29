@@ -54,7 +54,7 @@ export function roundTrips(provider: ICryptographyProvider): Record<string, () =
     "message authentication": async () => {
       const key = await provider.messageAuthentication.importKey({
         format: "raw",
-        data: new Uint8Array(64).fill(1),
+        serializedKey: new Uint8Array(64).fill(1),
       });
       const code = await provider.messageAuthentication.create({ key, data: "message" });
       check(
@@ -78,7 +78,10 @@ export function roundTrips(provider: ICryptographyProvider): Record<string, () =
         "signature of other data fails",
       );
       const jwk = await provider.signing.exportPublicKey({ key: publicKey, format: "jwk" });
-      const imported = await provider.signing.importPublicKey({ format: "jwk", data: jwk });
+      const imported = await provider.signing.importPublicKey({
+        format: "jwk",
+        serializedKey: jwk,
+      });
       check(
         await provider.signing.verify({ publicKey: imported, data: "message", signature }),
         "imported JWK verifies",

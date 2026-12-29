@@ -39,15 +39,17 @@ async function importing(what: string, run: () => Promise<unknown>): Promise<ICr
 
 /** Imports `source` as raw bytes or as a JWK checked against `profile`. */
 function importSource(
-  source: { format: string; data: unknown },
+  source: { format: string; serializedKey: unknown },
   profile: JwkProfile,
   algorithm: WebCryptoAlgorithm,
   exportable: boolean,
   usages: string[],
 ): Promise<unknown> {
-  const data =
-    source.format === "jwk" ? jwkForImport(source.data, profile) : (source.data as Uint8Array);
-  return subtle().importKey(source.format, data, algorithm, exportable, usages);
+  const serializedKey =
+    source.format === "jwk"
+      ? jwkForImport(source.serializedKey, profile)
+      : (source.serializedKey as Uint8Array);
+  return subtle().importKey(source.format, serializedKey, algorithm, exportable, usages);
 }
 
 /** Exports `key`, with the canonical `alg` on a JWK. */
@@ -124,9 +126,9 @@ export const aesGcm256EncryptionAlgorithm: IEncryptionAlgorithm = {
     (await subtle().generateKey(aesGcm, exportable, ["encrypt", "decrypt"])) as ICryptoKey,
   importKey: (source, exportable) =>
     importing("encryption key", () => {
-      if (source.format === "raw" && source.data.length !== AES_256_GCM_KEY_BYTES) {
+      if (source.format === "raw" && source.serializedKey.length !== AES_256_GCM_KEY_BYTES) {
         throw new Error(
-          `an AES-256 key is ${AES_256_GCM_KEY_BYTES} bytes, got ${source.data.length}`,
+          `an AES-256 key is ${AES_256_GCM_KEY_BYTES} bytes, got ${source.serializedKey.length}`,
         );
       }
       return importSource(source, aesProfile, aesGcm, exportable, ["encrypt", "decrypt"]);
@@ -176,7 +178,11 @@ function verificationAlgorithm<TName extends string>(
       source.format === "cose"
         ? {
             format: "jwk",
-            data: { kty: jwk.kty, crv: jwk.crv, ...coseMembersForImport(source.data, cose) },
+            serializedKey: {
+              kty: jwk.kty,
+              crv: jwk.crv,
+              ...coseMembersForImport(source.serializedKey, cose),
+            },
           }
         : source;
     return importSource(native, jwk, key, true, ["verify"]);
@@ -232,7 +238,7 @@ export const ed25519SigningAlgorithm: ISigningAlgorithm<"Ed25519"> = signingAlgo
   // RFC 8032, section 7.1, TEST 1.
   probeKey: {
     format: "raw",
-    data: fromHex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"),
+    serializedKey: fromHex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"),
   },
   hasRawFormat: true,
   canonical: (bytes) => bytes,
@@ -285,7 +291,7 @@ export const ecdsaP256SigningAlgorithm: ISigningAlgorithm<"ECDSA-P256"> = signin
   // RFC 6979, appendix A.2.5.
   probeKey: {
     format: "raw",
-    data: fromHex(
+    serializedKey: fromHex(
       "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6" +
         "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
     ),
@@ -309,7 +315,7 @@ export const ecdsaP384SigningAlgorithm: ISigningAlgorithm<"ECDSA-P384"> = signin
   // RFC 6979, appendix A.2.6.
   probeKey: {
     format: "raw",
-    data: fromHex(
+    serializedKey: fromHex(
       "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc13" +
         "8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
     ),
@@ -343,7 +349,7 @@ export const rs256VerificationAlgorithm: ISignatureVerificationAlgorithm<"RS256"
     // RFC 7515, appendix A.2.
     probeKey: {
       format: "jwk",
-      data: {
+      serializedKey: {
         kty: "RSA",
         n:
           "ofgWCuLjybRlzo0tZWJjNiuSfb4p4fAkd_wWJcyQoTbji9k0l8W26mPddxHmfHQp-Vaw-4qPCJrcS2mJPMEzP1Pt0Bm4d4QlL-" +

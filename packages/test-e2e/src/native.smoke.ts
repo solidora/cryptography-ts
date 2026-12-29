@@ -62,7 +62,7 @@ export const done: Promise<void> = scenario({
     const algorithm = rs256VerificationAlgorithm;
     const publicKey = await provider.signing.importPublicKey({
       algorithm,
-      data: bytesOf(rs256Spki),
+      serializedKey: bytesOf(rs256Spki),
     });
     const signature = bytesOf(rs256Signature);
     check(
@@ -73,7 +73,7 @@ export const done: Promise<void> = scenario({
     const imported = await provider.signing.importPublicKey({
       algorithm,
       format: "cose",
-      data: cose,
+      serializedKey: cose,
     });
     checkBytes(await provider.signing.exportPublicKey({ key: imported }), rs256Spki, "RS256 SPKI");
   },
@@ -82,7 +82,7 @@ export const done: Promise<void> = scenario({
     const publicKey = await provider.signing.importPublicKey({
       algorithm,
       format: "cose",
-      data: bytesOf(es256Cose),
+      serializedKey: bytesOf(es256Cose),
     });
     const signature = ecdsaSignatureFromDer(bytesOf(es256Signature), algorithm);
     check(

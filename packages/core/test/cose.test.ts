@@ -32,13 +32,21 @@ describe.each(keys)("$name", (algorithm: ISigningAlgorithm, cose, newerAlg, { pu
   const imported = async (data: string) =>
     hex(
       await signing.exportPublicKey({
-        key: await signing.importPublicKey({ algorithm, format: "cose", data: bytes(data) }),
+        key: await signing.importPublicKey({
+          algorithm,
+          format: "cose",
+          serializedKey: bytes(data),
+        }),
         format: "raw",
       }),
     );
 
   test("exports the key WebAuthn authenticators write", async () => {
-    const key = await signing.importPublicKey({ algorithm, format: "raw", data: publicKey });
+    const key = await signing.importPublicKey({
+      algorithm,
+      format: "raw",
+      serializedKey: publicKey,
+    });
     const exported = signing.exportPublicKey({ key, format: "cose" });
     expectTypeOf(exported).toEqualTypeOf<Promise<Uint8Array>>();
     expect(hex(await exported)).toBe(hex(bytes(cose)));
@@ -57,7 +65,11 @@ describe.each(keys)("$name", (algorithm: ISigningAlgorithm, cose, newerAlg, { pu
     const whole = bytes(cose);
     for (let length = 0; length < whole.length; length++) {
       await expect(
-        signing.importPublicKey({ algorithm, format: "cose", data: whole.subarray(0, length) }),
+        signing.importPublicKey({
+          algorithm,
+          format: "cose",
+          serializedKey: whole.subarray(0, length),
+        }),
       ).rejects.toThrow(
         new TypeError("Could not import the public key: malformed COSE key: it is cut short"),
       );
@@ -78,11 +90,11 @@ test("RS256 keys round-trip, with their long modulus", async () => {
   )) as { publicKey: CryptoKey };
   const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
   const algorithm = rs256VerificationAlgorithm;
-  const key = await signing.importPublicKey({ algorithm, data: spki });
+  const key = await signing.importPublicKey({ algorithm, serializedKey: spki });
   const cose = await signing.exportPublicKey({ key, format: "cose" });
   // Map of 4, kty RSA, alg -257, then n: 256 bytes, and e: 65537.
   expect(hex(cose)).toMatch(/^a401030339010020590100[0-9a-f]{512}2143010001$/);
-  const back = await signing.importPublicKey({ algorithm, format: "cose", data: cose });
+  const back = await signing.importPublicKey({ algorithm, format: "cose", serializedKey: cose });
   expect(await signing.exportPublicKey({ key: back })).toEqual(spki);
 });
 
@@ -139,8 +151,8 @@ describe("a malformed key", () => {
       "malformed COSE key: unsupported CBOR length",
     ],
   ])("with %s is refused", async (_, data, reason) => {
-    await expect(signing.importPublicKey({ format: "cose", data: bytes(data) })).rejects.toThrow(
-      new TypeError(`Could not import the public key: ${reason}`),
-    );
+    await expect(
+      signing.importPublicKey({ format: "cose", serializedKey: bytes(data) }),
+    ).rejects.toThrow(new TypeError(`Could not import the public key: ${reason}`));
   });
 });

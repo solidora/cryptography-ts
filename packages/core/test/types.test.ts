@@ -78,7 +78,7 @@ test("only keys made exportable can be exported", async () => {
 
   const imported = await provider.messageAuthentication.importKey({
     format: "raw",
-    data: new Uint8Array(64),
+    serializedKey: new Uint8Array(64),
     exportable: true,
   });
   expectTypeOf(imported).toEqualTypeOf<Exportable<AuthenticationKey>>();

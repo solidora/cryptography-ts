@@ -98,7 +98,7 @@ describe("message-authentication.json", () => {
     const provider = createNative().asNative().withHashAlgorithm(hashes[hash]).create();
     const imported = await provider.messageAuthentication.importKey({
       format: "raw",
-      data: unhex(key),
+      serializedKey: unhex(key),
     });
     const created = await provider.messageAuthentication.create({
       key: imported,
@@ -234,7 +234,7 @@ describe("signing.json", () => {
       // An imported key signs the same, and the native provider (WebCrypto) accepts the signature.
       const imported = await provider.signing.importPrivateKey({
         format: "pkcs8",
-        data: unhex(pair.pkcs8),
+        serializedKey: unhex(pair.pkcs8),
       });
       expect(hex(await provider.signing.sign({ privateKey: imported, data: dataOf(data) }))).toBe(
         signature,
@@ -242,7 +242,7 @@ describe("signing.json", () => {
       const native = createNative().asNative().withSigningAlgorithm(algorithm).create();
       const publicKey = await native.signing.importPublicKey({
         format: "raw",
-        data: unhex(pair.publicKey),
+        serializedKey: unhex(pair.publicKey),
       });
       expect(
         await native.signing.verify({ publicKey, data: dataOf(data), signature: unhex(signature) }),

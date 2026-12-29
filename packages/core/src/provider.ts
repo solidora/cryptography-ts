@@ -161,14 +161,14 @@ function assertFormat<TFormat extends string>(
 function assertSource(
   options: Record<string, unknown>,
   formats: readonly string[],
-): { format: string; data: unknown } {
+): { format: string; serializedKey: unknown } {
   const format = assertFormat(options.format, formats);
   if (format === "jwk") {
-    if (!isObject(options.data)) throw new TypeError("data must be a JWK object");
+    if (!isObject(options.serializedKey)) throw new TypeError("serializedKey must be a JWK object");
   } else {
-    assertBytes(options.data, "data");
+    assertBytes(options.serializedKey, "serializedKey");
   }
-  return { format, data: options.data };
+  return { format, serializedKey: options.serializedKey };
 }
 
 /** The checked source and `exportable` option of a symmetric `importKey` call. */
@@ -414,9 +414,12 @@ function signingGroup(signing: Resolution<ISigningAlgorithm>, sources: ProviderS
       const {
         algorithm: wanted,
         format = "spki",
-        data,
+        serializedKey,
       } = assertOptions(options, "importPublicKey");
-      const source = assertSource({ format, data }, publicKeyFormats) as SigningPublicKeySource;
+      const source = assertSource(
+        { format, serializedKey },
+        publicKeyFormats,
+      ) as SigningPublicKeySource;
       const algorithm = await requested(wanted);
       return remember(await algorithm.importPublicKey(source), algorithm) as never;
     },

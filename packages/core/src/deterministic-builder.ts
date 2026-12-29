@@ -287,9 +287,9 @@ const curves: ReadonlyMap<ISigningAlgorithm, Curve> = new Map<ISigningAlgorithm,
 
 /** The private scalar behind an ECDSA private key, for RFC 6979 signing. */
 async function scalarOf(curve: Curve, source: SigningPrivateKeySource): Promise<bigint> {
-  if (source.format === "jwk") return scalarOfJwk(String(source.data.d));
+  if (source.format === "jwk") return scalarOfJwk(String(source.serializedKey.d));
   const algorithm = { name: "ECDSA", namedCurve: curve.name };
-  const key = await subtle().importKey("pkcs8", source.data, algorithm, true, ["sign"]);
+  const key = await subtle().importKey("pkcs8", source.serializedKey, algorithm, true, ["sign"]);
   return scalarOfJwk(String(((await subtle().exportKey("jwk", key)) as IJsonWebKey).d));
 }
 
@@ -399,20 +399,26 @@ function deterministicSources(
     randomBytes: (length) => values.randomBytes(length),
     nonce: (algorithm) => values.nonce(algorithm),
     encryptionKey: (algorithm, exportable) =>
-      algorithm.importKey({ format: "raw", data: values.encryptionKey(algorithm) }, exportable),
+      algorithm.importKey(
+        { format: "raw", serializedKey: values.encryptionKey(algorithm) },
+        exportable,
+      ),
     authenticationKey: (algorithm, exportable) =>
       algorithm.importAuthenticationKey(
-        { format: "raw", data: values.authenticationKey(algorithm) },
+        { format: "raw", serializedKey: values.authenticationKey(algorithm) },
         exportable,
       ),
     async signingKeyPair(algorithm, exportable) {
       const pair = await values.signingKeyPair(algorithm);
-      const source = { format: "pkcs8", data: pair.privateKey } as const;
+      const source = { format: "pkcs8", serializedKey: pair.privateKey } as const;
       const privateKey = await algorithm.importPrivateKey(source, exportable);
       remember(algorithm, privateKey, source);
       return {
         privateKey,
-        publicKey: await algorithm.importPublicKey({ format: "raw", data: pair.publicKey }),
+        publicKey: await algorithm.importPublicKey({
+          format: "raw",
+          serializedKey: pair.publicKey,
+        }),
       };
     },
     privateKeyImported: remember,

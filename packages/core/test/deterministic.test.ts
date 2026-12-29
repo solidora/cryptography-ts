@@ -69,7 +69,7 @@ describe("createCryptographyProvider (deterministic)", () => {
     await expect(provider.signing.generateKeyPair()).rejects.toThrow(
       /withFixedSigningKeyPair\(\) or withSigningKeyPairSequence\(\)/,
     );
-    const key = await provider.encryption.importKey({ format: "raw", data: bytes(32, 1) });
+    const key = await provider.encryption.importKey({ format: "raw", serializedKey: bytes(32, 1) });
     await expect(provider.encryption.encrypt({ key, data: "x" })).rejects.toThrow(
       /withFixedNonce\(\) or withNonceSequence\(\)/,
     );
@@ -307,7 +307,7 @@ describe("encryption", () => {
       data: "x",
     });
     const native = createNative().asNative().create();
-    const nativeKey = await native.encryption.importKey({ format: "raw", data: key });
+    const nativeKey = await native.encryption.importKey({ format: "raw", serializedKey: key });
     expect(await native.encryption.decrypt({ key: nativeKey, encrypted })).toEqual(
       Uint8Array.of(0x78),
     );
@@ -345,7 +345,7 @@ describe("encryption", () => {
     const provider = createCryptographyProvider()
       .asArranged((arrange) => arrange.withFixedNonce(bytes(16, 1)))
       .create();
-    const generated = await provider.encryption.importKey({ format: "raw", data: key });
+    const generated = await provider.encryption.importKey({ format: "raw", serializedKey: key });
     await expect(provider.encryption.encrypt({ key: generated, data: "x" })).rejects.toThrow(
       new RangeError("AES-256-GCM nonces are 12 bytes, the declared nonce holds 16"),
     );
@@ -431,9 +431,13 @@ describe("signing", () => {
     // Imported, as PKCS#8 or JWK, exportable or not.
     const jwk = await provider.signing.exportPrivateKey({ key: privateKey, format: "jwk" });
     for (const imported of [
-      await provider.signing.importPrivateKey({ format: "pkcs8", data: pair!.privateKey }),
-      await provider.signing.importPrivateKey({ format: "jwk", data: jwk }),
-      await provider.signing.importPrivateKey({ format: "jwk", data: jwk, exportable: true }),
+      await provider.signing.importPrivateKey({ format: "pkcs8", serializedKey: pair!.privateKey }),
+      await provider.signing.importPrivateKey({ format: "jwk", serializedKey: jwk }),
+      await provider.signing.importPrivateKey({
+        format: "jwk",
+        serializedKey: jwk,
+        exportable: true,
+      }),
     ]) {
       expect(hex(await provider.signing.sign({ privateKey: imported, data: "x" }))).toBe(
         hex(signature),
@@ -447,7 +451,7 @@ describe("signing", () => {
       .create();
     const foreign = await native.signing.importPrivateKey({
       format: "pkcs8",
-      data: pair!.privateKey,
+      serializedKey: pair!.privateKey,
       exportable: true,
     });
     expect(hex(await provider.signing.sign({ privateKey: foreign, data: "x" }))).toBe(
@@ -455,7 +459,7 @@ describe("signing", () => {
     );
     const hidden = await native.signing.importPrivateKey({
       format: "pkcs8",
-      data: pair!.privateKey,
+      serializedKey: pair!.privateKey,
     });
     await expect(provider.signing.sign({ privateKey: hidden, data: "x" })).rejects.toThrow(
       /^Could not sign: A deterministic ECDSA signature needs the private key's material/,

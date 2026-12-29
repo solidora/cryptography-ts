@@ -199,7 +199,7 @@ import {
 const { signing } = createCryptographyProvider().asNative().create();
 
 const algorithm = ecdsaP256SigningAlgorithm;
-const publicKey = await signing.importPublicKey({ algorithm, data: spki });
+const publicKey = await signing.importPublicKey({ algorithm, serializedKey: spki });
 // passkeys and X.509 write ECDSA signatures in DER
 const signature = ecdsaSignatureFromDer(derSignature, algorithm);
 const isValid = await signing.verify({ publicKey, data, signature });

@@ -154,11 +154,11 @@ describe("messageAuthentication", () => {
 
   test("imports and exports raw and JWK keys", async () => {
     const material = new Uint8Array(64).fill(7);
-    const key = await mac.importKey({ format: "raw", data: material, exportable: true });
+    const key = await mac.importKey({ format: "raw", serializedKey: material, exportable: true });
     expect(await mac.exportKey({ key, format: "raw" })).toEqual(material);
     const jwk = await mac.exportKey({ key, format: "jwk" });
     expect(jwk).toMatchObject({ kty: "oct", alg: "HS256" });
-    const again = await mac.importKey({ format: "jwk", data: jwk });
+    const again = await mac.importKey({ format: "jwk", serializedKey: jwk });
     const code = await mac.create({ key, data: "x" });
     expect(await mac.verify({ key: again, data: "x", code })).toBe(true);
     expect(again.extractable).toBe(false);
@@ -166,16 +166,18 @@ describe("messageAuthentication", () => {
 
   test("checks JWKs against the algorithm", async () => {
     const jwk = { kty: "oct", k: "AAAA" };
-    await expect(mac.importKey({ format: "jwk", data: { ...jwk, alg: "HS512" } })).rejects.toThrow(
+    await expect(
+      mac.importKey({ format: "jwk", serializedKey: { ...jwk, alg: "HS512" } }),
+    ).rejects.toThrow(
       new TypeError("Could not import the authentication key: JWK alg is HS512, expected HS256"),
     );
-    await expect(mac.importKey({ format: "jwk", data: { kty: "EC" } })).rejects.toThrow(
+    await expect(mac.importKey({ format: "jwk", serializedKey: { kty: "EC" } })).rejects.toThrow(
       new TypeError("Could not import the authentication key: JWK kty is EC, expected oct"),
     );
     // ext and key_ops are the caller's options, never the JWK's.
     const key = await mac.importKey({
       format: "jwk",
-      data: { ...jwk, ext: false, key_ops: ["verify"] },
+      serializedKey: { ...jwk, ext: false, key_ops: ["verify"] },
       exportable: true,
     });
     expect(key.extractable).toBe(true);
@@ -196,16 +198,16 @@ describe("messageAuthentication", () => {
     await expect(mac.generateKey({ exportable: "yes" as never })).rejects.toThrow(
       new TypeError("exportable must be a boolean"),
     );
-    await expect(mac.importKey({ format: "pem", data: new Uint8Array() } as never)).rejects.toThrow(
-      new TypeError('format must be "raw" or "jwk"'),
+    await expect(
+      mac.importKey({ format: "pem", serializedKey: new Uint8Array() } as never),
+    ).rejects.toThrow(new TypeError('format must be "raw" or "jwk"'));
+    await expect(mac.importKey({ format: "jwk", serializedKey: "{}" } as never)).rejects.toThrow(
+      new TypeError("serializedKey must be a JWK object"),
     );
-    await expect(mac.importKey({ format: "jwk", data: "{}" } as never)).rejects.toThrow(
-      new TypeError("data must be a JWK object"),
+    await expect(mac.importKey({ format: "raw", serializedKey: "abc" } as never)).rejects.toThrow(
+      new TypeError("serializedKey must be a Uint8Array"),
     );
-    await expect(mac.importKey({ format: "raw", data: "abc" } as never)).rejects.toThrow(
-      new TypeError("data must be a Uint8Array"),
-    );
-    await expect(mac.importKey({ format: "raw", data: new Uint8Array() })).rejects.toThrow(
+    await expect(mac.importKey({ format: "raw", serializedKey: new Uint8Array() })).rejects.toThrow(
       /^Could not import the authentication key: /,
     );
     const exportable = await mac.generateKey({ exportable: true });
@@ -295,18 +297,24 @@ describe("encryption", () => {
 
   test("imports and exports raw and JWK keys", async () => {
     const material = new Uint8Array(32).fill(9);
-    const key = await encryption.importKey({ format: "raw", data: material, exportable: true });
+    const key = await encryption.importKey({
+      format: "raw",
+      serializedKey: material,
+      exportable: true,
+    });
     expect(await encryption.exportKey({ key, format: "raw" })).toEqual(material);
     const jwk = await encryption.exportKey({ key, format: "jwk" });
     expect(jwk).toMatchObject({ kty: "oct", alg: "A256GCM" });
-    const again = await encryption.importKey({ format: "jwk", data: jwk });
+    const again = await encryption.importKey({ format: "jwk", serializedKey: jwk });
     const encrypted = await encryption.encrypt({ key, data: "x" });
     expect(await encryption.decrypt({ key: again, encrypted })).toEqual(Uint8Array.of(0x78));
     expect((await encryption.generateKey({ exportable: true })).extractable).toBe(true);
   });
 
   test("refuses keys that are not 256 bits", async () => {
-    await expect(encryption.importKey({ format: "raw", data: new Uint8Array(16) })).rejects.toThrow(
+    await expect(
+      encryption.importKey({ format: "raw", serializedKey: new Uint8Array(16) }),
+    ).rejects.toThrow(
       new TypeError("Could not import the encryption key: an AES-256 key is 32 bytes, got 16"),
     );
   });
@@ -379,20 +387,20 @@ describe.each([
     expect(privateJwk).toMatchObject({ kty, alg });
 
     const signature = await signing.sign({
-      privateKey: await signing.importPrivateKey({ format: "pkcs8", data: pkcs8 }),
+      privateKey: await signing.importPrivateKey({ format: "pkcs8", serializedKey: pkcs8 }),
       data: "x",
     });
     const fromJwk = await signing.importPrivateKey({
       format: "jwk",
-      data: privateJwk,
+      serializedKey: privateJwk,
       exportable: true,
     });
     expect(fromJwk.extractable).toBe(true);
     const second = await signing.sign({ privateKey: fromJwk, data: "x" });
     for (const source of [
-      { format: "raw", data: raw },
-      { format: "spki", data: spki },
-      { format: "jwk", data: publicJwk },
+      { format: "raw", serializedKey: raw },
+      { format: "spki", serializedKey: spki },
+      { format: "jwk", serializedKey: publicJwk },
     ] as const) {
       const imported = await signing.importPublicKey(source);
       expect(await signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
@@ -423,13 +431,13 @@ describe.each([
       signing.exportPublicKey({ key: privateKey as never, format: "raw" }),
     ).rejects.toThrow(TypeError);
     await expect(
-      signing.importPublicKey({ format: "raw", data: new Uint8Array(5) }),
+      signing.importPublicKey({ format: "raw", serializedKey: new Uint8Array(5) }),
     ).rejects.toThrow(/^Could not import the public key: /);
     await expect(
-      signing.importPrivateKey({ format: "pkcs8", data: new Uint8Array(5) }),
+      signing.importPrivateKey({ format: "pkcs8", serializedKey: new Uint8Array(5) }),
     ).rejects.toThrow(/^Could not import the private key: /);
     await expect(
-      signing.importPrivateKey({ format: "raw", data: new Uint8Array(5) } as never),
+      signing.importPrivateKey({ format: "raw", serializedKey: new Uint8Array(5) } as never),
     ).rejects.toThrow(new TypeError('format must be "pkcs8" or "jwk"'));
   });
 
@@ -455,7 +463,7 @@ describe("Ed25519 JWKs", () => {
     const { alg: _, ...jwk } = await signing.exportPublicKey({ key: publicKey, format: "jwk" });
     const imported = await signing.importPublicKey({
       format: "jwk",
-      data: alg === undefined ? jwk : { ...jwk, alg },
+      serializedKey: alg === undefined ? jwk : { ...jwk, alg },
     });
     expect(await signing.exportPublicKey({ key: imported, format: "raw" })).toEqual(
       await signing.exportPublicKey({ key: publicKey, format: "raw" }),
@@ -466,12 +474,12 @@ describe("Ed25519 JWKs", () => {
     const { publicKey } = await signing.generateKeyPair();
     const jwk = await signing.exportPublicKey({ key: publicKey, format: "jwk" });
     await expect(
-      signing.importPublicKey({ format: "jwk", data: { ...jwk, crv: "X25519" } }),
+      signing.importPublicKey({ format: "jwk", serializedKey: { ...jwk, crv: "X25519" } }),
     ).rejects.toThrow(
       new TypeError("Could not import the public key: JWK crv is X25519, expected Ed25519"),
     );
     await expect(
-      signing.importPublicKey({ format: "jwk", data: { ...jwk, alg: "ES256" } }),
+      signing.importPublicKey({ format: "jwk", serializedKey: { ...jwk, alg: "ES256" } }),
     ).rejects.toThrow(
       new TypeError("Could not import the public key: JWK alg is ES256, expected Ed25519 or EdDSA"),
     );
@@ -479,7 +487,7 @@ describe("Ed25519 JWKs", () => {
 
   test.each([null, "{}"])("the algorithm refuses a JWK that is %j", async (data) => {
     await expect(
-      ed25519SigningAlgorithm.importPublicKey({ format: "jwk", data: data as never }),
+      ed25519SigningAlgorithm.importPublicKey({ format: "jwk", serializedKey: data as never }),
     ).rejects.toThrow(new TypeError("Could not import the public key: A JWK must be an object"));
   });
 });
