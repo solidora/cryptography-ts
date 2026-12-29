@@ -5,6 +5,7 @@ import {
   aesGcm256EncryptionAlgorithm,
   createCryptographyProvider,
   ecdsaP256SigningAlgorithm,
+  ecdsaP384SigningAlgorithm,
   ed25519SigningAlgorithm,
   sha256HashAlgorithm,
   sha384HashAlgorithm,
@@ -344,9 +345,10 @@ describe("encryption", () => {
 });
 
 describe.each([
-  ["Ed25519", ed25519SigningAlgorithm, 32, "OKP", "Ed25519"],
-  ["ECDSA P-256", ecdsaP256SigningAlgorithm, 65, "EC", "ES256"],
-])("signing with %s", (_, algorithm, publicKeyBytes, kty, alg) => {
+  ["Ed25519", ed25519SigningAlgorithm, 32, 64, "OKP", "Ed25519"],
+  ["ECDSA P-256", ecdsaP256SigningAlgorithm, 65, 64, "EC", "ES256"],
+  ["ECDSA P-384", ecdsaP384SigningAlgorithm, 97, 96, "EC", "ES384"],
+])("signing with %s", (_, algorithm, publicKeyBytes, signatureBytes, kty, alg) => {
   const { signing } = createCryptographyProvider()
     .asNative()
     .withSigningAlgorithm(algorithm)
@@ -355,7 +357,7 @@ describe.each([
   test("signs and verifies", async () => {
     const { privateKey, publicKey } = await signing.generateKeyPair();
     const signature = await signing.sign({ privateKey, data: "message" });
-    expect(signature).toHaveLength(64);
+    expect(signature).toHaveLength(signatureBytes);
     expect(await signing.verify({ publicKey, data: "message", signature })).toBe(true);
     expect(await signing.verify({ publicKey, data: "other", signature })).toBe(false);
     expect(await signing.verify({ publicKey, data: "message", signature: new Uint8Array(3) })).toBe(
@@ -591,6 +593,7 @@ describe("algorithm resolution", () => {
       aesGcm256EncryptionAlgorithm,
       ed25519SigningAlgorithm,
       ecdsaP256SigningAlgorithm,
+      ecdsaP384SigningAlgorithm,
     ]) {
       expect(await algorithm.isSupported()).toBe(true);
     }

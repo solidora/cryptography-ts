@@ -4,7 +4,7 @@ import { fromHex } from "./algorithms.ts";
 export interface ITestSigningKeyPair {
   /** The private key, PKCS#8 DER. */
   privateKey: Uint8Array;
-  /** The public key, raw (Ed25519: 32 bytes; ECDSA P-256: 65 bytes, uncompressed). */
+  /** The public key, raw (Ed25519: 32 bytes; ECDSA P-256 and P-384: 65 and 97 bytes, uncompressed). */
   publicKey: Uint8Array;
 }
 
@@ -14,6 +14,8 @@ export interface ITestSigningKeyPairs {
   readonly ed25519: readonly ITestSigningKeyPair[];
   /** Three ECDSA P-256 key pairs. */
   readonly ecdsaP256: readonly ITestSigningKeyPair[];
+  /** Three ECDSA P-384 key pairs. */
+  readonly ecdsaP384: readonly ITestSigningKeyPair[];
 }
 
 const pairs = (list: readonly (readonly [string, string])[]) => () =>
@@ -61,6 +63,27 @@ const ecdsaP256 = pairs([
   ),
 ]);
 
+/** The PKCS#8 encoding of a P-384 private key, up to its 48-byte scalar. */
+export const P384_PKCS8 = "3081b6020100301006072a8648ce3d020106052b8104002204819e30819b0201010430";
+/** Between the scalar and the 97-byte public key in `P384_PKCS8`. */
+export const P384_PUBLIC = "a164036200";
+const p384 = (scalar: string, publicKey: string) =>
+  [`${P384_PKCS8}${scalar}${P384_PUBLIC}${publicKey}`, publicKey] as const;
+const ecdsaP384 = pairs([
+  p384(
+    "9ac74d5e488929f3e7ebb488d59ea02b8dbf05aa2fb7b281648ba127e4ad8176aac7693da5cd05a4542facae8011d1da",
+    "041e42990ce89c223196c1bf00e7cfd54e7a3557636266bdb5b1276c050ea57582a1d56b491808c0a9f92b8158cf627c471f6b11120ed3cce7694348c6b735df663b7940773da00d916aff481bdefeecf30be1966642ce8164b35860e134de23e0",
+  ),
+  p384(
+    "4e94231c29ae9c70bd62687ba1a380c9c2e74f28ff8e329c1ec4963cbb46c402366c4699eeef8edf91a4d412ab72d3f8",
+    "04b2cc6c07f4abb6198762b3ab0d13b4694476153c3f3572dae713242a51a65974d3ac9140146d423f9f27c6e50e0cf0cc6a70c008b66db3f90efc306627124a3d0322ad6dd3082e2422c33a41c1469b7690e9ed53f1e3d94fa896f1dcf0745632",
+  ),
+  p384(
+    "ce42b29bafc0a6c754b706ac39a07e1f6b53bbbc7d60ed1964276c5784f9beee923b6dd28896a1a0874563be740c0c51",
+    "044a30a382f264324aa550f8cb53ae29937ab47ae547ac5d3afaa28ff247c24f707b516385a6d0ddad90ed6b64f598a5e86b7f5c28df2728ee97dcbff4f0d800b565b8553c9eb5b193c75a6ad4ca51bea35d60794da24a9490ecb103ab5f760f67",
+  ),
+]);
+
 /**
  * Ready-made key pairs for tests only, the same in every solidora language: each is derived
  * from a public label (solidora/_shared-spec, cryptography/signing.json), so they protect
@@ -72,5 +95,8 @@ export const testSigningKeyPairs: ITestSigningKeyPairs = {
   },
   get ecdsaP256() {
     return ecdsaP256();
+  },
+  get ecdsaP384() {
+    return ecdsaP384();
   },
 };

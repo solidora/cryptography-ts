@@ -3,6 +3,7 @@ import {
   UnsupportedAlgorithmError,
   createCryptographyProvider,
   ecdsaP256SigningAlgorithm,
+  ecdsaP384SigningAlgorithm,
   ed25519SigningAlgorithm,
   sha512HashAlgorithm,
   testSigningKeyPairs,
@@ -73,31 +74,48 @@ describe("asDrivenBy", () => {
     );
   });
 
-  test("derives an ECDSA P-256 key pair, skipping draws that are no valid scalar", async () => {
-    const expected = testSigningKeyPairs.ecdsaP256[0]!;
-    const order = unhex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
-    const scalar = expected.privateKey.subarray(36, 68);
-    const provider = driven(replaying(new Uint8Array(32), order, scalar))
-      .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-      .create();
-    const { privateKey, publicKey } = await provider.signing.generateKeyPair();
-    expect(hex(await provider.signing.exportPublicKey({ key: publicKey, format: "raw" }))).toBe(
-      hex(expected.publicKey),
-    );
+  test.each([
+    [
+      ecdsaP256SigningAlgorithm,
+      testSigningKeyPairs.ecdsaP256[0]!,
+      [36, 68],
+      "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+    ],
+    [
+      ecdsaP384SigningAlgorithm,
+      testSigningKeyPairs.ecdsaP384[0]!,
+      [35, 83],
+      "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+    ],
+  ] as const)(
+    "derives a $name key pair, skipping draws that are no valid scalar",
+    async (algorithm, expected, [start, end], order) => {
+      const scalar = expected.privateKey.subarray(start, end);
+      const provider = driven(replaying(new Uint8Array(scalar.length), unhex(order), scalar))
+        .withSigningAlgorithm(algorithm)
+        .create();
+      const { privateKey, publicKey } = await provider.signing.generateKeyPair({
+        exportable: true,
+      });
+      expect(hex(await provider.signing.exportPublicKey({ key: publicKey, format: "raw" }))).toBe(
+        hex(expected.publicKey),
+      );
+      expect(
+        hex(await provider.signing.exportPrivateKey({ key: privateKey, format: "pkcs8" })),
+      ).toBe(hex(expected.privateKey));
 
-    // Signatures are reproducible (RFC 6979) and verify with a native provider.
-    const signature = await provider.signing.sign({ privateKey, data: "x" });
-    expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
-    const native = createNative()
-      .asNative()
-      .withSigningAlgorithm(ecdsaP256SigningAlgorithm)
-      .create();
-    const imported = await native.signing.importPublicKey({
-      format: "raw",
-      data: expected.publicKey,
-    });
-    expect(await native.signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
-  });
+      // Signatures are reproducible (RFC 6979) and verify with a native provider.
+      const signature = await provider.signing.sign({ privateKey, data: "x" });
+      expect(await provider.signing.sign({ privateKey, data: "x" })).toEqual(signature);
+      const native = createNative().asNative().create();
+      const imported = await native.signing.importPublicKey({
+        algorithm,
+        format: "raw",
+        data: expected.publicKey,
+      });
+      expect(await native.signing.verify({ publicKey: imported, data: "x", signature })).toBe(true);
+    },
+  );
 
   test("can't derive key pairs of other signing algorithms", async () => {
     const custom = { ...ed25519SigningAlgorithm, name: "Custom" };

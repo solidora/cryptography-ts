@@ -1,3 +1,4 @@
+import { builtInAlgorithmOf } from "./algorithms.ts";
 import { assertBytes, assertLength, toBytes } from "./bytes.ts";
 import { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
 import type {
@@ -14,9 +15,12 @@ import type {
   IJsonWebKey,
   IMessageAuthentication,
   ISecureRandomness,
+  ISignatureVerificationAlgorithm,
   ISigning,
   ISigningAlgorithm,
   SigningPrivateKeySource,
+  SigningPublicKeyFormat,
+  SigningPublicKeyImport,
   SigningPublicKeySource,
   SymmetricKeySource,
 } from "./types.ts";
@@ -46,7 +50,7 @@ export interface ProviderSources {
   ): void;
   sign(algorithm: ISigningAlgorithm, privateKey: ICryptoKey, data: Uint8Array): Promise<Uint8Array>;
   isSupported(
-    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm,
+    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISignatureVerificationAlgorithm,
   ): Promise<boolean>;
 }
 
@@ -79,6 +83,11 @@ class Resolution<TAlgorithm extends IHashAlgorithm | IEncryptionAlgorithm | ISig
     throw new Error(
       `The ${this.#configured.name} algorithm has fallbacks and is not resolved yet: call assertUsable() first`,
     );
+  }
+
+  /** The configured algorithm or fallback called `name`, whether or not it is the one in use. */
+  named(name: string): TAlgorithm | undefined {
+    return [this.#configured, ...this.#fallbacks].find((algorithm) => algorithm.name === name);
   }
 
   resolve(): Promise<TAlgorithm> {
@@ -330,7 +339,59 @@ function encryptionGroup(
   };
 }
 
+/** Every format a public key can be imported from or exported to. */
+const publicKeyFormats = [
+  "raw",
+  "spki",
+  "jwk",
+] as const satisfies readonly SigningPublicKeyFormat[];
+
+/** The algorithm each signing key was generated or imported with, by any provider. */
+const keyAlgorithms = new WeakMap<ICryptoKey, ISignatureVerificationAlgorithm>();
+
+function remember<TKey extends ICryptoKey>(
+  key: TKey,
+  algorithm: ISignatureVerificationAlgorithm,
+): TKey {
+  keyAlgorithms.set(key, algorithm);
+  return key;
+}
+
+/** Whether `value` has the methods an algorithm needs for the call it is passed to. */
+const hasMethod = (value: unknown, method: string): boolean =>
+  isObject(value) && typeof value[method] === "function";
+
+function assertCanSign(algorithm: ISignatureVerificationAlgorithm): ISigningAlgorithm {
+  if (!hasMethod(algorithm, "sign")) {
+    throw new TypeError(`${algorithm.name} can only verify signatures here, not sign`);
+  }
+  return algorithm as ISigningAlgorithm;
+}
+
 function signingGroup(signing: Resolution<ISigningAlgorithm>, sources: ProviderSources): ISigning {
+  const supported = async <T extends ISignatureVerificationAlgorithm>(algorithm: T): Promise<T> => {
+    if (await sources.isSupported(algorithm)) return algorithm;
+    throw new UnsupportedAlgorithmError(algorithm);
+  };
+  /** The algorithm an import asks for: the provider's own by default. */
+  const requested = async (algorithm: unknown): Promise<ISignatureVerificationAlgorithm> => {
+    if (algorithm === undefined) return signing.resolve();
+    if (!hasMethod(algorithm, "importPublicKey")) {
+      throw new TypeError("algorithm must be a signing algorithm, e.g. ecdsaP256SigningAlgorithm");
+    }
+    return supported(algorithm as ISignatureVerificationAlgorithm);
+  };
+  /**
+   * The algorithm of `key`: the one it was made with, else (e.g. for a key read back from
+   * IndexedDB) the one its WebCrypto description names, else the provider's own.
+   */
+  const algorithmOf = async (key: ICryptoKey): Promise<ISignatureVerificationAlgorithm> => {
+    const known = keyAlgorithms.get(key);
+    if (known !== undefined) return supported(known);
+    const builtIn = builtInAlgorithmOf(key);
+    if (builtIn === undefined) return signing.resolve();
+    return supported(signing.named(builtIn.name) ?? builtIn);
+  };
   const privateKey = (value: unknown) =>
     assertKey<ICryptoKey>(value, "privateKey", "private", "sign");
   const publicKey = (value: unknown) =>
@@ -341,43 +402,49 @@ function signingGroup(signing: Resolution<ISigningAlgorithm>, sources: ProviderS
     },
     async generateKeyPair(options?: IExportableOption) {
       const exportable = exportableOf(options);
-      return (await sources.signingKeyPair(await signing.resolve(), exportable)) as never;
-    },
-    async importPublicKey(options) {
-      const source = assertSource(assertOptions(options, "importPublicKey"), [
-        "raw",
-        "spki",
-        "jwk",
-      ]);
-      return (await (
-        await signing.resolve()
-      ).importPublicKey(source as SigningPublicKeySource)) as never;
-    },
-    async importPrivateKey(options: SigningPrivateKeySource & IExportableOption) {
-      const source = assertSource(assertOptions(options, "importPrivateKey"), [
-        "pkcs8",
-        "jwk",
-      ]) as SigningPrivateKeySource;
-      const exportable = exportableOf(options);
       const algorithm = await signing.resolve();
+      const pair = await sources.signingKeyPair(algorithm, exportable);
+      return {
+        privateKey: remember(pair.privateKey, algorithm),
+        publicKey: remember(pair.publicKey, algorithm),
+      } as never;
+    },
+    async importPublicKey(options: { algorithm?: unknown } & SigningPublicKeyImport) {
+      const {
+        algorithm: wanted,
+        format = "spki",
+        data,
+      } = assertOptions(options, "importPublicKey");
+      const source = assertSource({ format, data }, publicKeyFormats) as SigningPublicKeySource;
+      const algorithm = await requested(wanted);
+      return remember(await algorithm.importPublicKey(source), algorithm) as never;
+    },
+    async importPrivateKey(
+      options: { algorithm?: unknown } & SigningPrivateKeySource & IExportableOption,
+    ) {
+      const checked = assertOptions(options, "importPrivateKey");
+      const source = assertSource(checked, ["pkcs8", "jwk"]) as SigningPrivateKeySource;
+      const exportable = exportableOf(options);
+      const algorithm = assertCanSign(await requested(checked.algorithm));
       const key = await algorithm.importPrivateKey(source, exportable);
       sources.privateKeyImported(algorithm, key, source);
-      return key as never;
+      return remember(key, algorithm) as never;
     },
-    async exportPublicKey(options: { key: ICryptoKey; format: "raw" | "spki" | "jwk" }) {
-      const { key: value, format } = assertOptions(options, "exportPublicKey");
+    async exportPublicKey(options: { key: ICryptoKey; format?: SigningPublicKeyFormat }) {
+      const { key: value, format = "spki" } = assertOptions(options, "exportPublicKey");
       const checked = publicKey(value);
-      return (await (
-        await signing.resolve()
-      ).exportPublicKey(checked, assertFormat(format, ["raw", "spki", "jwk"] as const))) as never;
+      const algorithm = await algorithmOf(checked);
+      return (await algorithm.exportPublicKey(
+        checked,
+        assertFormat(format, publicKeyFormats),
+      )) as never;
     },
     async exportPrivateKey(options: { key: ICryptoKey; format: "pkcs8" | "jwk" }) {
       const { key: value, format } = assertOptions(options, "exportPrivateKey");
       const checked = privateKey(value);
       assertExportable(checked, "key");
-      return (await (
-        await signing.resolve()
-      ).exportPrivateKey(
+      const algorithm = assertCanSign(await algorithmOf(checked));
+      return (await algorithm.exportPrivateKey(
         checked,
         assertFormat(format, ["pkcs8", "jwk"] as const),
       )) as IJsonWebKey as never;
@@ -386,14 +453,14 @@ function signingGroup(signing: Resolution<ISigningAlgorithm>, sources: ProviderS
       const { privateKey: value, data } = assertOptions(options, "sign");
       const checked = privateKey(value);
       const bytes = toBytes(data as BytesLike, "data");
-      const algorithm = await signing.resolve();
+      const algorithm = assertCanSign(await algorithmOf(checked));
       return operating("sign", () => sources.sign(algorithm, checked, bytes));
     },
     async verify(options) {
       const { publicKey: value, data, signature } = assertOptions(options, "verify");
       const checked = publicKey(value);
       const bytes = toBytes(data as BytesLike, "data");
-      const algorithm = await signing.resolve();
+      const algorithm = await algorithmOf(checked);
       return algorithm
         .verify(checked, bytes, assertBytes(signature, "signature"))
         .catch(() => false);

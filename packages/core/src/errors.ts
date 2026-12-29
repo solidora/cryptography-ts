@@ -1,13 +1,17 @@
-import type { IEncryptionAlgorithm, IHashAlgorithm, ISigningAlgorithm } from "./types.ts";
+import type {
+  IEncryptionAlgorithm,
+  IHashAlgorithm,
+  ISignatureVerificationAlgorithm,
+} from "./types.ts";
 
 /** An algorithm, and every fallback configured for it, is not supported by this runtime. */
 export class UnsupportedAlgorithmError extends Error {
   /** The configured algorithm. */
-  readonly algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm;
+  readonly algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISignatureVerificationAlgorithm;
 
   /** Names the configured algorithm and the fallbacks that were tried. */
   constructor(
-    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm,
+    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISignatureVerificationAlgorithm,
     fallbacks: readonly { name: string }[] = [],
   ) {
     const tried =
