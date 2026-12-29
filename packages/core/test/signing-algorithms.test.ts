@@ -239,9 +239,10 @@ describe("RS256", () => {
   });
 
   test("refuses keys shorter than 2048 bits", async () => {
-    const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 1024 });
+    // A made-up modulus of 1024 bits, all ones: only its length matters.
+    const serializedKey = { kty: "RSA", n: `${"_".repeat(170)}8`, e: "AQAB" };
     await expect(
-      signing.importPublicKey({ algorithm, serializedKey: spkiOf(publicKey) }),
+      signing.importPublicKey({ algorithm, format: "jwk", serializedKey }),
     ).rejects.toThrow(
       new TypeError("Could not import the public key: the RSA key is 1024 bits, shorter than 2048"),
     );
