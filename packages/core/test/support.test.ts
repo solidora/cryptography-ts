@@ -1,5 +1,10 @@
 import { expect, test, vi } from "vite-plus/test";
-import { ecdsaP256SigningAlgorithm, ed25519SigningAlgorithm } from "../src/index.ts";
+import {
+  ecdsaP256SigningAlgorithm,
+  ecdsaP384SigningAlgorithm,
+  ed25519SigningAlgorithm,
+  rs256VerificationAlgorithm,
+} from "../src/index.ts";
 
 // Support is probed once per algorithm and process: this file runs in its own module scope.
 test("an algorithm whose probe fails is unsupported, and stays so", async () => {
@@ -10,4 +15,6 @@ test("an algorithm whose probe fails is unsupported, and stays so", async () => 
   expect(await ed25519SigningAlgorithm.isSupported()).toBe(false);
   expect(importKey).toHaveBeenCalledTimes(1);
   expect(await ecdsaP256SigningAlgorithm.isSupported()).toBe(true);
+  expect(await ecdsaP384SigningAlgorithm.isSupported()).toBe(true);
+  expect(await rs256VerificationAlgorithm.isSupported()).toBe(true);
 });

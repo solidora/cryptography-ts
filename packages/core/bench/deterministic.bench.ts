@@ -59,7 +59,7 @@ describe("arranged", () => {
     const provider = arranged(testSigningKeyPairs.ed25519[0]!).create();
     const key = await provider.encryption.generateKey();
     await bench("AES-256-GCM encrypt 64 B", async () => {
-      await provider.encryption.encrypt({ key, data: DATA });
+      await provider.encryption.encrypt({ key, plainData: DATA });
     }).run();
   });
 });

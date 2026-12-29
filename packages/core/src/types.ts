@@ -32,15 +32,23 @@ export interface ICryptoKey {
 }
 
 declare const keyKind: unique symbol;
+/** Tells, in types only, which signing algorithm a key belongs to. */
+declare const keyAlgorithm: unique symbol;
 
 /** A key for `encryption`. */
 export type EncryptionKey = ICryptoKey & { readonly [keyKind]: "encryption" };
 /** A key for `messageAuthentication`. */
 export type AuthenticationKey = ICryptoKey & { readonly [keyKind]: "authentication" };
 /** The private half of a signing key pair: signs. */
-export type SigningPrivateKey = ICryptoKey & { readonly [keyKind]: "signing-private" };
+export type SigningPrivateKey<TAlgorithmName extends string = string> = ICryptoKey & {
+  readonly [keyKind]: "signing-private";
+  readonly [keyAlgorithm]: TAlgorithmName;
+};
 /** The public half of a signing key pair: verifies. Public keys are always exportable. */
-export type SigningPublicKey = ICryptoKey & { readonly [keyKind]: "signing-public" };
+export type SigningPublicKey<TAlgorithmName extends string = string> = ICryptoKey & {
+  readonly [keyKind]: "signing-public";
+  readonly [keyAlgorithm]: TAlgorithmName;
+};
 
 /** A signing key pair. */
 export interface ISigningKeyPair<TPrivateKey extends SigningPrivateKey = SigningPrivateKey> {
@@ -61,7 +69,7 @@ export type Exportable<TKey extends ICryptoKey> = TKey & { readonly [exportableM
 
 /** A JSON Web Key, as WebCrypto imports and exports it. */
 export interface IJsonWebKey {
-  /** Key type: `"oct"`, `"EC"` or `"OKP"`. */
+  /** Key type: `"oct"`, `"EC"`, `"OKP"` or `"RSA"`. */
   kty?: string;
   /** Curve of an `EC` or `OKP` key. */
   crv?: string;
@@ -71,20 +79,35 @@ export interface IJsonWebKey {
   [member: string]: unknown;
 }
 
-/** Where an imported symmetric key comes from. */
+/** Where an imported symmetric key comes from: `serializedKey` is WebCrypto's `keyData`. */
 export type SymmetricKeySource =
-  | { format: "raw"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "raw"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
-/** Where an imported signing private key comes from. */
+/** Where an imported signing private key comes from: `serializedKey` is WebCrypto's `keyData`. */
 export type SigningPrivateKeySource =
-  | { format: "pkcs8"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "pkcs8"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
 /** Where an imported signing public key comes from. */
 export type SigningPublicKeySource =
-  | { format: "raw" | "spki"; data: Uint8Array }
-  | { format: "jwk"; data: IJsonWebKey };
+  | { format: "raw" | "spki" | "cose"; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
+
+/**
+ * The formats a public key of an algorithm can be written in. RSA keys have no raw format, so
+ * `"RS256"` excludes `"raw"`.
+ */
+export type SigningPublicKeyFormat<TAlgorithmName extends string = string> =
+  TAlgorithmName extends "RS256" ? "spki" | "jwk" | "cose" : "raw" | "spki" | "jwk" | "cose";
+
+/**
+ * A public key to import: `format` is `"spki"` by default, and `serializedKey` is WebCrypto's
+ * `keyData`.
+ */
+export type SigningPublicKeyImport<TAlgorithmName extends string = string> =
+  | { format?: Exclude<SigningPublicKeyFormat<TAlgorithmName>, "jwk">; serializedKey: Uint8Array }
+  | { format: "jwk"; serializedKey: IJsonWebKey };
 
 /** Whether a generated or imported key may be exported, `false` by default. */
 export interface IExportableOption {
@@ -130,8 +153,8 @@ export interface ICipherInput {
   nonce: Uint8Array;
   /** Plain data to encrypt, or encrypted data to decrypt. */
   data: Uint8Array;
-  /** Associated data: authenticated, not encrypted. */
-  additionalData?: Uint8Array;
+  /** The context: authenticated, not encrypted (the AEAD "additional data"). */
+  context?: Uint8Array;
 }
 
 /** An authenticated encryption algorithm, self-contained like `IHashAlgorithm`. */
@@ -152,33 +175,42 @@ export interface IEncryptionAlgorithm {
   exportKey(key: ICryptoKey, format: "raw" | "jwk"): Promise<Uint8Array | IJsonWebKey>;
   /** Encrypts; the result ends with the authentication tag. */
   encrypt(input: ICipherInput): Promise<Uint8Array>;
-  /** Decrypts; rejects when the data, key, nonce or associated data don't match. */
+  /** Decrypts; rejects when the data, key, nonce or context don't match. */
   decrypt(input: ICipherInput): Promise<Uint8Array>;
 }
 
-/** A signing algorithm, self-contained like `IHashAlgorithm`. */
-export interface ISigningAlgorithm {
+/**
+ * An algorithm that can only verify signatures, self-contained like `IHashAlgorithm`: choose it
+ * when importing a public key. A provider signs with an `ISigningAlgorithm`.
+ */
+export interface ISignatureVerificationAlgorithm<TName extends string = string> {
   /** The algorithm name, e.g. `"Ed25519"`. */
-  readonly name: string;
+  readonly name: TName;
   /** Tells whether this runtime can use the algorithm. */
   isSupported(): Promise<boolean>;
-  /** Generates a key pair; `exportable` applies to the private key. */
-  generateKeyPair(exportable: boolean): Promise<{ privateKey: ICryptoKey; publicKey: ICryptoKey }>;
   /** Imports a public key. */
   importPublicKey(source: SigningPublicKeySource): Promise<ICryptoKey>;
-  /** Imports a private key. */
-  importPrivateKey(source: SigningPrivateKeySource, exportable: boolean): Promise<ICryptoKey>;
   /** Exports a public key. */
   exportPublicKey(
     key: ICryptoKey,
-    format: "raw" | "spki" | "jwk",
+    format: SigningPublicKeyFormat,
   ): Promise<Uint8Array | IJsonWebKey>;
+  /** Verifies a signature of `data`. */
+  verify(publicKey: ICryptoKey, data: Uint8Array, signature: Uint8Array): Promise<boolean>;
+}
+
+/** A signing algorithm: it verifies, and also signs and makes keys. */
+export interface ISigningAlgorithm<
+  TName extends string = string,
+> extends ISignatureVerificationAlgorithm<TName> {
+  /** Generates a key pair; `exportable` applies to the private key. */
+  generateKeyPair(exportable: boolean): Promise<{ privateKey: ICryptoKey; publicKey: ICryptoKey }>;
+  /** Imports a private key. */
+  importPrivateKey(source: SigningPrivateKeySource, exportable: boolean): Promise<ICryptoKey>;
   /** Exports a private key. */
   exportPrivateKey(key: ICryptoKey, format: "pkcs8" | "jwk"): Promise<Uint8Array | IJsonWebKey>;
   /** Signs `data`. */
   sign(privateKey: ICryptoKey, data: Uint8Array): Promise<Uint8Array>;
-  /** Verifies a signature of `data`. */
-  verify(publicKey: ICryptoKey, data: Uint8Array, signature: Uint8Array): Promise<boolean>;
 }
 
 // Roles: secure randomness ---------------------------------------------------------------------
@@ -230,7 +262,7 @@ export interface IAuthenticationKeyImporter {
   ): Promise<Exportable<AuthenticationKey>>;
   /**
    * Imports an authentication key, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importKey(options: SymmetricKeySource & IExportableOption): Promise<AuthenticationKey>;
 }
@@ -283,7 +315,7 @@ export interface IEncryptionKeyImporter {
   importKey(options: SymmetricKeySource & { exportable: true }): Promise<Exportable<EncryptionKey>>;
   /**
    * Imports an encryption key, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importKey(options: SymmetricKeySource & IExportableOption): Promise<EncryptionKey>;
 }
@@ -299,28 +331,29 @@ export interface IEncryptionKeyExporter {
 /** Encrypts. */
 export interface IEncrypter {
   /**
-   * Encrypts `data` under a fresh nonce: a nonce must never repeat with the same key.
-   * `additionalData` is the AEAD "associated data": authenticated but not encrypted (a header,
-   * a record id); decrypting needs the same value.
+   * Encrypts `plainData` under a fresh nonce: a nonce must never repeat with the same key.
+   * `context` ties the result to where it belongs (a user id, a record id): it is authenticated
+   * but NOT encrypted, it is not part of the result, and decrypting needs the same value.
+   * WebCrypto calls it `additionalData`, the AEAD "associated data".
    */
   encrypt(options: {
     key: EncryptionKey;
-    data: BytesLike;
-    additionalData?: BytesLike;
+    plainData: BytesLike;
+    context?: BytesLike;
   }): Promise<IEncrypted>;
 }
 
 /** Decrypts. */
 export interface IDecrypter {
   /**
-   * Decrypts what `encrypt` returned. `additionalData`: the same associated data as encrypt.
-   * @throws {DecryptionError} If the data, nonce, key or associated data don't match
+   * Decrypts what `encrypt` returned, given the same `context`.
+   * @throws {DecryptionError} If the data, nonce, key or context don't match
    * (tampering or a wrong key).
    */
   decrypt(options: {
     key: EncryptionKey;
     encrypted: IEncrypted;
-    additionalData?: BytesLike;
+    context?: BytesLike;
   }): Promise<Uint8Array>;
 }
 
@@ -351,31 +384,65 @@ export interface ISigningKeyPairGenerator {
 /** Loads stored public keys: all a verifying service needs. */
 export interface ISigningPublicKeyImporter {
   /**
-   * Imports a public key.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * Imports a public key of the given algorithm, whatever the provider's own: the key remembers
+   * it. Choose the algorithm from what you stored with the key, never from the signed message.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
+   * @throws {UnsupportedAlgorithmError} If the runtime lacks the algorithm.
    */
-  importPublicKey(options: SigningPublicKeySource): Promise<SigningPublicKey>;
+  importPublicKey<TAlgorithmName extends string>(
+    options: {
+      algorithm: ISignatureVerificationAlgorithm<TAlgorithmName>;
+    } & SigningPublicKeyImport<TAlgorithmName>,
+  ): Promise<SigningPublicKey<TAlgorithmName>>;
+  /**
+   * Imports a public key of the provider's signing algorithm.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
+   */
+  importPublicKey(
+    options: { algorithm?: undefined } & SigningPublicKeyImport,
+  ): Promise<SigningPublicKey>;
 }
 
 /** Loads stored private keys. */
 export interface ISigningPrivateKeyImporter {
-  /** Imports a private key as exportable. */
+  /** Imports a private key of the given algorithm as exportable. */
+  importPrivateKey<TAlgorithmName extends string>(
+    options: SigningPrivateKeySource & {
+      algorithm: ISigningAlgorithm<TAlgorithmName>;
+      exportable: true;
+    },
+  ): Promise<Exportable<SigningPrivateKey<TAlgorithmName>>>;
+  /**
+   * Imports a private key of the given algorithm, whatever the provider's own: the key remembers
+   * it. Not exportable unless asked for.
+   * @throws {TypeError} If the serialized key is malformed or names another algorithm.
+   * @throws {UnsupportedAlgorithmError} If the runtime lacks the algorithm.
+   */
+  importPrivateKey<TAlgorithmName extends string>(
+    options: SigningPrivateKeySource & {
+      algorithm: ISigningAlgorithm<TAlgorithmName>;
+    } & IExportableOption,
+  ): Promise<SigningPrivateKey<TAlgorithmName>>;
+  /** Imports a private key of the provider's signing algorithm as exportable. */
   importPrivateKey(
-    options: SigningPrivateKeySource & { exportable: true },
+    options: SigningPrivateKeySource & { algorithm?: undefined; exportable: true },
   ): Promise<Exportable<SigningPrivateKey>>;
   /**
-   * Imports a private key, not exportable unless asked for.
-   * @throws {TypeError} If the data is malformed or a JWK names another algorithm.
+   * Imports a private key of the provider's signing algorithm, not exportable unless asked for.
+   * @throws {TypeError} If the serialized key is malformed or a JWK names another algorithm.
    */
   importPrivateKey(
-    options: SigningPrivateKeySource & IExportableOption,
+    options: SigningPrivateKeySource & { algorithm?: undefined } & IExportableOption,
   ): Promise<SigningPrivateKey>;
 }
 
 /** Reads back public keys. */
 export interface ISigningPublicKeyExporter {
-  /** Exports the public key as raw bytes or SPKI DER. */
-  exportPublicKey(options: { key: SigningPublicKey; format: "raw" | "spki" }): Promise<Uint8Array>;
+  /** Exports the public key as bytes: SPKI DER by default. */
+  exportPublicKey<TAlgorithmName extends string>(options: {
+    key: SigningPublicKey<TAlgorithmName>;
+    format?: Exclude<SigningPublicKeyFormat<TAlgorithmName>, "jwk">;
+  }): Promise<Uint8Array>;
   /** Exports the public key as a JWK. */
   exportPublicKey(options: { key: SigningPublicKey; format: "jwk" }): Promise<IJsonWebKey>;
 }
@@ -396,13 +463,16 @@ export interface ISigningPrivateKeyExporter {
 
 /** Signs. */
 export interface ISigner {
-  /** Signs `data` with the private key. */
+  /** Signs `data` with the private key, and that key's own algorithm. */
   sign(options: { privateKey: SigningPrivateKey; data: BytesLike }): Promise<Uint8Array>;
 }
 
 /** Verifies signatures: a service holding only public keys can never sign. */
 export interface ISignatureVerifier {
-  /** Tells whether `signature` is a valid signature of `data` by the public key's owner. */
+  /**
+   * Tells whether `signature` is a valid signature of `data` by the public key's owner, with
+   * that key's own algorithm.
+   */
   verify(options: {
     publicKey: SigningPublicKey;
     data: BytesLike;
@@ -413,7 +483,8 @@ export interface ISignatureVerifier {
 /**
  * The signing group of a provider (Ed25519 by default). Its algorithm is resolved once, on the
  * first call or on `assertUsable()`: the configured one if the runtime supports it, else the
- * first supported `withBestEffort` fallback, else an `UnsupportedAlgorithmError`.
+ * first supported `withBestEffort` fallback, else an `UnsupportedAlgorithmError`. Imports can
+ * name another algorithm, which the imported key then keeps.
  */
 export interface ISigning
   extends

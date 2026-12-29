@@ -48,7 +48,7 @@ Before pushing, run `vp run ready`. Commit scopes are the package folder names, 
 ## Cryptographic code
 
 Production operations always run the runtime's WebCrypto. The only cryptography implemented here
-is RFC 6979 deterministic ECDSA (`packages/core/src/ecdsa-p256-rfc6979.ts`), which is plain,
+is RFC 6979 deterministic ECDSA (`packages/core/src/ecdsa-rfc6979.ts`), which is plain,
 not constant-time `bigint` math: it must stay reachable from `/deterministic` only. Outputs are
 pinned by the golden values of [solidora/\_shared-spec](https://github.com/solidora/_shared-spec)
 (`cryptography/`), fetched at the commit pinned in `scripts/fetch-specs.ts`: a mismatch is a bug

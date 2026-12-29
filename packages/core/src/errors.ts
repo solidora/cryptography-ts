@@ -1,13 +1,17 @@
-import type { IEncryptionAlgorithm, IHashAlgorithm, ISigningAlgorithm } from "./types.ts";
+import type {
+  IEncryptionAlgorithm,
+  IHashAlgorithm,
+  ISignatureVerificationAlgorithm,
+} from "./types.ts";
 
 /** An algorithm, and every fallback configured for it, is not supported by this runtime. */
 export class UnsupportedAlgorithmError extends Error {
   /** The configured algorithm. */
-  readonly algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm;
+  readonly algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISignatureVerificationAlgorithm;
 
   /** Names the configured algorithm and the fallbacks that were tried. */
   constructor(
-    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm,
+    algorithm: IHashAlgorithm | IEncryptionAlgorithm | ISignatureVerificationAlgorithm,
     fallbacks: readonly { name: string }[] = [],
   ) {
     const tried =
@@ -20,11 +24,11 @@ export class UnsupportedAlgorithmError extends Error {
   }
 }
 
-/** Decryption failed: tampered data, or a wrong key, nonce or associated data. */
+/** Decryption failed: tampered data, or a wrong key, nonce or context. */
 export class DecryptionError extends Error {
   /** Wraps the runtime's own error as `cause`. */
   constructor(cause: unknown) {
-    super("Decryption failed: the data, key, nonce or associated data do not match", { cause });
+    super("Decryption failed: the data, key, nonce or context do not match", { cause });
     this.name = "DecryptionError";
   }
 }

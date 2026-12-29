@@ -6,10 +6,10 @@ import {
   type ISequenceReader,
   type IRandomByteGenerator,
 } from "@solidora/core";
-import { ecdsaP256SigningAlgorithm } from "./algorithms.ts";
+import { ecdsaP256SigningAlgorithm, ecdsaP384SigningAlgorithm } from "./algorithms.ts";
 import { assertBytes } from "./bytes.ts";
 import { deriveSigningKeyPair } from "./derived-key-pairs.ts";
-import { scalarOfJwk, signRfc6979 } from "./ecdsa-p256-rfc6979.ts";
+import { P256, P384, scalarOfJwk, signRfc6979, type Curve } from "./ecdsa-rfc6979.ts";
 import {
   CryptographyProvider,
   type ProviderConfiguration,
@@ -24,6 +24,7 @@ import type {
   IEncryptionAlgorithm,
   IHashAlgorithm,
   IJsonWebKey,
+  ISignatureVerificationAlgorithm,
   ISigningAlgorithm,
   SigningPrivateKeySource,
 } from "./types.ts";
@@ -83,7 +84,7 @@ export interface ISourceDrivenCryptographyOptions {
  * Builds a deterministic cryptography provider whose values come from a byte source, one
  * `generateBytes` call per value, in call order: random bytes as asked, nonces, raw encryption
  * and authentication keys of their algorithm's length, an Ed25519 key pair from a 32-byte seed,
- * and an ECDSA P-256 key pair from 32-byte draws until one is a valid scalar. Other signing
+ * and an ECDSA P-256 or P-384 key pair from 32-byte or 48-byte draws until one is a valid scalar. Other signing
  * algorithms can't be derived: `signing.generateKeyPair()` throws a `TypeError`.
  */
 export interface IDrivenCryptographyProviderBuilder {
@@ -112,7 +113,11 @@ export interface IDrivenCryptographyProviderBuilder {
    * @returns A new builder; this one is unchanged.
    */
   withUnsupportedAlgorithms(
-    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
+    algorithms: readonly (
+      | IHashAlgorithm
+      | IEncryptionAlgorithm
+      | ISignatureVerificationAlgorithm
+    )[],
   ): IDrivenCryptographyProviderBuilder;
   /**
    * Builds the provider. Each provider reads the source as it goes: two providers share it.
@@ -196,7 +201,11 @@ export interface IArrangedCryptographyProviderBuilder {
    * @returns A new builder; this one is unchanged.
    */
   withUnsupportedAlgorithms(
-    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
+    algorithms: readonly (
+      | IHashAlgorithm
+      | IEncryptionAlgorithm
+      | ISignatureVerificationAlgorithm
+    )[],
   ): IArrangedCryptographyProviderBuilder;
   /**
    * Builds the provider. Each provider reads every declaration from its first value.
@@ -270,11 +279,17 @@ function assertKeyPair(value: unknown, what: string): ITestSigningKeyPair {
 
 const assertCopy = (value: unknown, what: string): Uint8Array => copy(assertBytes(value, what));
 
-/** The private scalar behind an ECDSA P-256 private key, for RFC 6979 signing. */
-async function scalarOf(source: SigningPrivateKeySource): Promise<bigint> {
-  if (source.format === "jwk") return scalarOfJwk(String(source.data.d));
-  const algorithm = { name: "ECDSA", namedCurve: "P-256" };
-  const key = await subtle().importKey("pkcs8", source.data, algorithm, true, ["sign"]);
+/** The curve `algorithm` signs on as RFC 6979 specifies, if it is ECDSA. */
+const curves: ReadonlyMap<ISigningAlgorithm, Curve> = new Map<ISigningAlgorithm, Curve>([
+  [ecdsaP256SigningAlgorithm, P256],
+  [ecdsaP384SigningAlgorithm, P384],
+]);
+
+/** The private scalar behind an ECDSA private key, for RFC 6979 signing. */
+async function scalarOf(curve: Curve, source: SigningPrivateKeySource): Promise<bigint> {
+  if (source.format === "jwk") return scalarOfJwk(String(source.serializedKey.d));
+  const algorithm = { name: "ECDSA", namedCurve: curve.name };
+  const key = await subtle().importKey("pkcs8", source.serializedKey, algorithm, true, ["sign"]);
   return scalarOfJwk(String(((await subtle().exportKey("jwk", key)) as IJsonWebKey).d));
 }
 
@@ -377,31 +392,39 @@ function deterministicSources(
   // every key this provider made or imported.
   const scalars = new WeakMap<ICryptoKey, Promise<bigint>>();
   const remember: ProviderSources["privateKeyImported"] = (algorithm, key, source) => {
-    if (algorithm === ecdsaP256SigningAlgorithm) scalars.set(key, scalarOf(source));
+    const curve = curves.get(algorithm);
+    if (curve !== undefined) scalars.set(key, scalarOf(curve, source));
   };
   return {
     randomBytes: (length) => values.randomBytes(length),
     nonce: (algorithm) => values.nonce(algorithm),
     encryptionKey: (algorithm, exportable) =>
-      algorithm.importKey({ format: "raw", data: values.encryptionKey(algorithm) }, exportable),
+      algorithm.importKey(
+        { format: "raw", serializedKey: values.encryptionKey(algorithm) },
+        exportable,
+      ),
     authenticationKey: (algorithm, exportable) =>
       algorithm.importAuthenticationKey(
-        { format: "raw", data: values.authenticationKey(algorithm) },
+        { format: "raw", serializedKey: values.authenticationKey(algorithm) },
         exportable,
       ),
     async signingKeyPair(algorithm, exportable) {
       const pair = await values.signingKeyPair(algorithm);
-      const source = { format: "pkcs8", data: pair.privateKey } as const;
+      const source = { format: "pkcs8", serializedKey: pair.privateKey } as const;
       const privateKey = await algorithm.importPrivateKey(source, exportable);
       remember(algorithm, privateKey, source);
       return {
         privateKey,
-        publicKey: await algorithm.importPublicKey({ format: "raw", data: pair.publicKey }),
+        publicKey: await algorithm.importPublicKey({
+          format: "raw",
+          serializedKey: pair.publicKey,
+        }),
       };
     },
     privateKeyImported: remember,
     async sign(algorithm, privateKey, data) {
-      if (algorithm !== ecdsaP256SigningAlgorithm) return algorithm.sign(privateKey, data);
+      const curve = curves.get(algorithm);
+      if (curve === undefined) return algorithm.sign(privateKey, data);
       let scalar = scalars.get(privateKey);
       if (scalar === undefined) {
         if (!privateKey.extractable) {
@@ -414,7 +437,7 @@ function deterministicSources(
           .exportPrivateKey(privateKey, "jwk")
           .then((jwk) => scalarOfJwk(String((jwk as IJsonWebKey).d)));
       }
-      return signRfc6979(await scalar, data);
+      return signRfc6979(curve, await scalar, data);
     },
     isSupported: async (algorithm) =>
       !unsupported.has(algorithm) && (await algorithm.isSupported()),
@@ -450,7 +473,11 @@ class DeterministicCryptographyProviderBuilder
   }
 
   withUnsupportedAlgorithms(
-    algorithms: readonly (IHashAlgorithm | IEncryptionAlgorithm | ISigningAlgorithm)[],
+    algorithms: readonly (
+      | IHashAlgorithm
+      | IEncryptionAlgorithm
+      | ISignatureVerificationAlgorithm
+    )[],
   ): DeterministicCryptographyProviderBuilder {
     if (!Array.isArray(algorithms))
       throw new TypeError("withUnsupportedAlgorithms takes an array of algorithms");
@@ -565,7 +592,7 @@ function configured<T>(mode: string, configure: (options: T) => unknown, options
  * Starts building a deterministic cryptography provider, for tests: pick a mode,
  * `asArranged((arrange) => …)` to declare the bytes, nonces and keys it returns, or
  * `asDrivenBy((drive) => drive.withSource(source))` to derive them from a byte source;
- * everything else runs the real algorithms. ECDSA P-256 signatures follow RFC 6979, so they are
+ * everything else runs the real algorithms. ECDSA signatures follow RFC 6979, so they are
  * reproducible too.
  */
 export function createDeterministicCryptographyProvider(): IDeterministicCryptographyProviderBuilder {

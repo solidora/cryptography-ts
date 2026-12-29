@@ -7,11 +7,14 @@
 export {
   aesGcm256EncryptionAlgorithm,
   ecdsaP256SigningAlgorithm,
+  ecdsaP384SigningAlgorithm,
   ed25519SigningAlgorithm,
+  rs256VerificationAlgorithm,
   sha256HashAlgorithm,
   sha384HashAlgorithm,
   sha512HashAlgorithm,
 } from "./algorithms.ts";
+export { ecdsaSignatureFromDer } from "./ecdsa-der.ts";
 export { DecryptionError, UnsupportedAlgorithmError } from "./errors.ts";
 export { createCryptographyProvider } from "./native-builder.ts";
 export type {

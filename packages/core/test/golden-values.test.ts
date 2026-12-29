@@ -98,7 +98,7 @@ describe("message-authentication.json", () => {
     const provider = createNative().asNative().withHashAlgorithm(hashes[hash]).create();
     const imported = await provider.messageAuthentication.importKey({
       format: "raw",
-      data: unhex(key),
+      serializedKey: unhex(key),
     });
     const created = await provider.messageAuthentication.create({
       key: imported,
@@ -153,19 +153,18 @@ describe("encryption.json", () => {
         )
         .create();
       const generated = await provider.encryption.generateKey();
-      const associated =
-        additionalData === undefined ? {} : { additionalData: dataOf(additionalData) };
+      const context = additionalData === undefined ? {} : { context: dataOf(additionalData) };
       const result = await provider.encryption.encrypt({
         key: generated,
-        data: dataOf(data),
-        ...associated,
+        plainData: dataOf(data),
+        ...context,
       });
       expect(hex(result.nonce)).toBe(nonce);
       expect(hex(result.data)).toBe(encrypted);
       const plain = await provider.encryption.decrypt({
         key: generated,
         encrypted: result,
-        ...associated,
+        ...context,
       });
       const expected = dataOf(data);
       expect(hex(plain)).toBe(
@@ -234,7 +233,7 @@ describe("signing.json", () => {
       // An imported key signs the same, and the native provider (WebCrypto) accepts the signature.
       const imported = await provider.signing.importPrivateKey({
         format: "pkcs8",
-        data: unhex(pair.pkcs8),
+        serializedKey: unhex(pair.pkcs8),
       });
       expect(hex(await provider.signing.sign({ privateKey: imported, data: dataOf(data) }))).toBe(
         signature,
@@ -242,7 +241,7 @@ describe("signing.json", () => {
       const native = createNative().asNative().withSigningAlgorithm(algorithm).create();
       const publicKey = await native.signing.importPublicKey({
         format: "raw",
-        data: unhex(pair.publicKey),
+        serializedKey: unhex(pair.publicKey),
       });
       expect(
         await native.signing.verify({ publicKey, data: dataOf(data), signature: unhex(signature) }),
