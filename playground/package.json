@@ -8,6 +8,6 @@
     "deterministic": "node deterministic.ts"
   },
   "dependencies": {
-    "@solidora/cryptography": "0.3.1"
+    "@solidora/cryptography": "0.4.0"
   }
 }
