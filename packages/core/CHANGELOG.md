@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.3.1...cryptography-v0.4.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** importKey(), importPublicKey() and importPrivateKey() take the key to import as serializedKey instead of data, which now only means the message: replace { format, data } with { format, serializedKey: data }.
+
+### Features
+
+* **core:** choose the signing algorithm per key, and add ES384, RS256 and COSE keys ([#40](https://github.com/solidora/cryptography-ts/issues/40)) ([d959d78](https://github.com/solidora/cryptography-ts/commit/d959d78b3348772a3cc31a03ee0fa8845937c7ab))
+
 ## [0.3.1](https://github.com/solidora/cryptography-ts/compare/cryptography-v0.3.0...cryptography-v0.3.1) (2026-12-28)
 
 
